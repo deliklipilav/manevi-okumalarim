@@ -491,6 +491,16 @@
       localStorage.setItem(STORAGE_KEY + userId, JSON.stringify(st));
     }
 
+    /** Eski sürüm herkesin kişisel hatmini her telefona indiriyordu. Bu telefonda okuma girmemiş kişilerinki silinir. */
+    function baskalarininEskiKaydiniSil(userId) {
+      Object.keys(localStorage).filter(k => k.startsWith(STORAGE_KEY) && k !== STORAGE_KEY + userId).forEach(k => {
+        try {
+          const kayit = JSON.parse(localStorage.getItem(k));
+          if (kayit.eskiSurumden && !Object.keys(kayit.dailyReads || {}).length) localStorage.removeItem(k);
+        } catch (e) {}
+      });
+    }
+
     /** Eski sürümün telefonda bıraktığı (şifreli) kaydı siler; kişisel hatimleri ve bugünkü sayıları sahibine ayırır. */
     function eskiSurumuTemizle() {
       try {
@@ -634,6 +644,7 @@
 
     function veriyiUygula(data, showFeedback = false) {
       const uid = data.kullaniciId;
+      baskalarininEskiKaydiniSil(uid);
       {
         const prevSig = JSON.stringify({ d: state.digerToplam, k: state.kurumOzeti, m: state.mintikalar, i: state.institutions, u: state.users, t: state.tesbihatlar, pt: state.personalTesbihatlar, p: state.progress, n: state.notifications });
         let updated = false;
