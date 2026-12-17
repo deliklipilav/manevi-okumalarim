@@ -257,8 +257,13 @@
             title: 'Lâ havle velâ kuvvete illâ billâhil aliyyil azîm',
             description: 'Başında ve sonunda 100 Salavat-ı Şerife ile 100.000 adet okunur. Münferit okumalarda başında ve sonunda 100 Salavat-ı Şerife ile 500 adet okunur.',
             arabic: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللّٰهِ الْعَلِيِّ الْعَظِيمِ',
-            type: 'simple',
-            target: 100000,
+            type: 'multi',
+            parts: [
+              { id: 'p-salavat-bas', label: '1. Bölüm — Başta Salavat-ı Şerife', target: 100 },
+              { id: 'p-lahavle', label: '2. Bölüm — Lâ havle velâ kuvvete illâ billâhil aliyyil azîm', target: 100000 },
+              { id: 'p-salavat-son', label: '3. Bölüm — Sonda Salavat-ı Şerife', target: 100 }
+            ],
+            target: 100200,
             institutionTargets: {}
           },
           {
@@ -707,6 +712,16 @@
             let resolvedParts = parts;
             let resolvedTarget = Number(t.target) || 1;
             const _tl = String(t.title || '').toLocaleLowerCase('tr');
+            if ((String(t.id) === 't-7' || _tl.includes('havle')) && (!Array.isArray(resolvedParts) || resolvedParts.length < 3)) {
+              const mainTarget = Number(t.target) || 100000;
+              resolvedType = 'multi';
+              resolvedParts = [
+                { id: 'p-salavat-bas', label: '1. Bölüm — Başta Salavat-ı Şerife', target: 100 },
+                { id: 'p-lahavle', label: '2. Bölüm — Lâ havle velâ kuvvete illâ billâhil aliyyil azîm', target: mainTarget },
+                { id: 'p-salavat-son', label: '3. Bölüm — Sonda Salavat-ı Şerife', target: 100 }
+              ];
+              resolvedTarget = 200 + mainTarget;
+            }
             if ((String(t.id) === 't-8' || _tl.includes('galibün') || _tl.includes('galibun')) && (!Array.isArray(resolvedParts) || resolvedParts.length < 2)) {
               resolvedType = 'multi';
               resolvedParts = [
@@ -1092,9 +1107,28 @@
       return state.progress?.[pKey]?.[userId]?.[tesbihatId] || { count: 0, logs: [] };
     }
 
+    function getPartTargetForUser(tesbihat, part, user) {
+      if (!part) return 1;
+      if (tesbihat && (tesbihat.id === 't-7' || (tesbihat.title || '').toLocaleLowerCase('tr').includes('havle')) && part.id === 'p-lahavle') {
+        const u = user || currentUser;
+        if (u && u.id && tesbihat.institutionTargets && tesbihat.institutionTargets['u:' + u.id] > 0) {
+          return tesbihat.institutionTargets['u:' + u.id];
+        }
+        if (u && u.institutionId && tesbihat.institutionTargets && tesbihat.institutionTargets[u.institutionId] > 0) {
+          return tesbihat.institutionTargets[u.institutionId];
+        }
+      }
+      return part.target;
+    }
+
     function getTargetForUser(tesbihat, user) {
       if (!tesbihat) return 1;
-      if (tesbihat.type === 'multi') return tesbihat.target;
+      if (tesbihat.type === 'multi') {
+        if ((tesbihat.id === 't-7' || (tesbihat.title || '').toLocaleLowerCase('tr').includes('havle')) && Array.isArray(tesbihat.parts)) {
+          return tesbihat.parts.reduce((acc, p) => acc + getPartTargetForUser(tesbihat, p, user), 0);
+        }
+        return tesbihat.target;
+      }
       const u = user || currentUser;
       if (u && u.id && tesbihat.institutionTargets && tesbihat.institutionTargets['u:' + u.id] > 0) {
         return tesbihat.institutionTargets['u:' + u.id];
@@ -1112,7 +1146,7 @@
     function isTesbihatCompleted(tesbihat, entry, user) {
       if (!entry) return false;
       if (tesbihat.type === 'multi') {
-        return tesbihat.parts.every(p => (entry.parts?.[p.id] || 0) >= p.target);
+        return tesbihat.parts.every(p => (entry.parts?.[p.id] || 0) >= getPartTargetForUser(tesbihat, p, user));
       }
       return (entry.count || 0) >= getTargetForUser(tesbihat, user);
     }
@@ -1120,7 +1154,10 @@
     function getCompletedRounds(tesbihat, entry, user) {
       if (!entry) return 0;
       if (tesbihat.type === 'multi') {
-        return Math.min(...tesbihat.parts.map(p => Math.floor((entry.parts?.[p.id] || 0) / p.target)));
+        return Math.min(...tesbihat.parts.map(p => {
+          const pt = getPartTargetForUser(tesbihat, p, user);
+          return pt > 0 ? Math.floor((entry.parts?.[p.id] || 0) / pt) : 0;
+        }));
       }
       const tgt = getTargetForUser(tesbihat, user);
       return tgt > 0 ? Math.floor((entry.count || 0) / tgt) : 0;
@@ -1557,18 +1594,19 @@
 
         if (isMulti) {
           const cards = t.parts.map((p, idx) => {
+            const partTarget = getPartTargetForUser(t, p, currentUser);
             const already = entry.parts?.[p.id] || 0;
             const sCnt = partSessions[p.id] || 0;
             totalSessionToSave += sCnt;
             const totalAfter = already + sCnt;
-            const roundTarget = (Math.floor(totalAfter / p.target) + 1) * p.target;
-            const remaining = (totalAfter > 0 && totalAfter % p.target === 0) ? 0 : (roundTarget - totalAfter);
+            const roundTarget = (Math.floor(totalAfter / partTarget) + 1) * partTarget;
+            const remaining = (totalAfter > 0 && totalAfter % partTarget === 0) ? 0 : (roundTarget - totalAfter);
 
             return `
               <div class="bg-slate-900 rounded-2xl p-3 text-white shadow-inner">
                 <div class="flex items-start justify-between gap-2 mb-2 px-0.5">
                   <span class="text-[11px] font-semibold text-slate-200 leading-snug">${p.label}</span>
-                  <span class="shrink-0 text-[11px] font-bold text-amber-300 tabular-nums">${totalAfter} / ${p.target} <span class="text-slate-400 font-medium">(Kalan: ${remaining})</span></span>
+                  <span class="shrink-0 text-[11px] font-bold text-amber-300 tabular-nums">${totalAfter} / ${partTarget} <span class="text-slate-400 font-medium">(Kalan: ${remaining})</span></span>
                 </div>
                 <div class="flex items-center justify-between gap-3">
                   <div class="flex items-center gap-3">
