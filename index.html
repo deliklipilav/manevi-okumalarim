@@ -2169,8 +2169,8 @@
               const pct = scopedUsers.length ? Math.round(((scopedUsers.length - incompleteUsers) / scopedUsers.length) * 100) : 0;
               return { t, totalRead, completedRounds, incompleteUsers, remainingTotal, pct };
             });
-            const totalBitenHatim = hatimRows.filter(r => (r.t.category || 'hatim') === 'hatim').reduce((s, r) => s + r.completedRounds, 0);
-            const totalBitmeyenHatim = hatimRows.filter(r => (r.t.category || 'hatim') === 'hatim').reduce((s, r) => s + r.incompleteUsers, 0);
+            const totalBitenHatim = hatimRows.reduce((s, r) => s + r.completedRounds, 0);
+            const totalBitmeyenHatim = hatimRows.reduce((s, r) => s + r.incompleteUsers, 0);
             const katilimPct = scopedUsers.length ? Math.round((todayActiveUsers.length / scopedUsers.length) * 100) : 0;
 
             return `
@@ -2244,7 +2244,7 @@
                               <div class="h-full bg-amber-400" style="width: ${r.pct}%"></div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${(r.t.category || 'hatim') === 'okuma' ? `${r.totalRead.toLocaleString('tr-TR')} adet` : `${r.completedRounds} hatim okundu`}</td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.completedRounds} hatim okundu</td>
                           <td class="px-2 py-2 text-right font-bold text-emerald-300">${r.completedRounds}</td>
                           <td class="px-2 py-2 text-right font-bold text-rose-300">${r.incompleteUsers} kişi<span class="block text-[10px] font-normal text-slate-400">(${r.remainingTotal.toLocaleString('tr-TR')} kalan)</span></td>
                         </tr>
@@ -2317,7 +2317,7 @@
                               <div class="h-full bg-emerald-400" style="width: ${r.pct}%"></div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.rounds > 0 ? `${r.rounds} hatim okundu` : `${r.read.toLocaleString('tr-TR')} adet`}</td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.rounds} hatim okundu</td>
                           <td class="px-2 py-2 text-right text-slate-300">${r.target.toLocaleString('tr-TR')}</td>
                           <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : 'text-amber-300'}">
                             ${r.rounds > 0 ? `${r.rounds} Tur Bitti` : `%${r.pct}`}
@@ -2370,7 +2370,7 @@
                               </div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.rounds > 0 ? `${r.rounds} hatim okundu` : `${r.read.toLocaleString('tr-TR')} adet`}</td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.rounds} hatim okundu</td>
                           <td class="px-2 py-2 text-right text-slate-300">${r.target.toLocaleString('tr-TR')}</td>
                           <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : 'text-indigo-200'}">
                             ${r.rounds > 0 ? `${r.rounds} Tur Bitti` : `%${r.pct}`}
@@ -2491,7 +2491,7 @@
           <div class="p-4 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 class="font-bold text-slate-900 text-sm">${isGenelRole ? 'Kurumlara Göre Biten Hatim & Okuma Sayıları (Nevi Nevi)' : 'Kurumumda Biten Hatim & Okuma Sayıları (Nevi Nevi)'}</h3>
-              <p class="text-xs text-slate-500">Toplu hatimlerde biten hatim sayısı, münferit okumalarda ise toplam okunan adet gösterilir</p>
+              <p class="text-xs text-slate-500">Tüm okuma ve hatimlerde biten hatim sayısı gösterilir</p>
             </div>
             <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">${state.tesbihatlar.length} Nevi</span>
           </div>
@@ -2512,8 +2512,8 @@
                   return `
                     <div class="bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center justify-between gap-2">
                       <span class="font-bold text-xs text-slate-900 truncate">${t.title}</span>
-                      <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-extrabold ${isOkuma ? (totalRead > 0 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500') : (completedCount > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500')}">
-                        ${isOkuma ? `${totalRead.toLocaleString('tr-TR')} adet okundu` : `${completedCount} hatim bitti`}
+                      <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-extrabold ${completedCount > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
+                        ${completedCount} hatim okundu
                       </span>
                     </div>
                   `;
@@ -2548,8 +2548,8 @@
                       return `
                         <div class="bg-slate-50 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
                           <span class="text-[11px] font-semibold text-slate-700 truncate">${t.title}</span>
-                          <span class="shrink-0 text-[11px] font-bold ${isOkuma ? (instTotal > 0 ? 'text-sky-700' : 'text-slate-400') : (instCompleted > 0 ? 'text-emerald-700' : 'text-slate-400')}">
-                            ${isOkuma ? `${instTotal.toLocaleString('tr-TR')} okundu` : `${instCompleted} hatim`}
+                          <span class="shrink-0 text-[11px] font-bold ${instCompleted > 0 ? 'text-emerald-700' : 'text-slate-400'}">
+                            ${instCompleted} hatim
                           </span>
                         </div>
                       `;
@@ -2913,7 +2913,7 @@
             <div class="p-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 class="font-bold text-slate-900 text-sm">Hatim Bazlı Tamamlanma Özeti</h3>
-                <p class="text-xs text-slate-500">Seçili haftada her hatmi kaç kişinin bitirdiği ve toplam okunan adet</p>
+                <p class="text-xs text-slate-500">Seçili haftada her hatmi kaç kişinin bitirdiği ve toplam okunan hatim sayısı</p>
               </div>
               <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">${state.tesbihatlar.length} Hatim</span>
             </div>
@@ -2933,7 +2933,7 @@
                   <div class="bg-white p-3.5 flex items-center justify-between gap-3">
                     <div class="min-w-0">
                       <p class="font-bold text-xs text-slate-900 truncate">${t.title}</p>
-                      <p class="text-[11px] text-slate-500">${isOkuma ? `Okunan: <strong class="text-slate-700">${totalRead.toLocaleString('tr-TR')}</strong> adet` : `<strong class="text-slate-700">${totalRounds} hatim okundu</strong>`}</p>
+                      <p class="text-[11px] text-slate-500"><strong class="text-slate-700">${totalRounds} hatim okundu</strong></p>
                     </div>
                     <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${completedCount > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
                       ${completedCount} / ${staffList.length} bitirdi
