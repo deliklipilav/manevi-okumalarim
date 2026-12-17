@@ -2230,7 +2230,7 @@
                     <thead class="bg-white/5 text-[11px] text-slate-300">
                       <tr>
                         <th class="px-2 py-2 font-semibold">Hatim / Okuma</th>
-                        <th class="px-2 py-2 font-semibold text-right">Toplam Okunan</th>
+                        <th class="px-2 py-2 font-semibold text-right">Okunan Hatim</th>
                         <th class="px-2 py-2 font-semibold text-right">Biten</th>
                         <th class="px-2 py-2 font-semibold text-right">Bitmeyen</th>
                       </tr>
@@ -2244,7 +2244,7 @@
                               <div class="h-full bg-amber-400" style="width: ${r.pct}%"></div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.totalRead.toLocaleString('tr-TR')}</td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${(r.t.category || 'hatim') === 'okuma' ? `${r.totalRead.toLocaleString('tr-TR')} adet` : `${r.completedRounds} hatim okundu`}</td>
                           <td class="px-2 py-2 text-right font-bold text-emerald-300">${r.completedRounds}</td>
                           <td class="px-2 py-2 text-right font-bold text-rose-300">${r.incompleteUsers} kişi<span class="block text-[10px] font-normal text-slate-400">(${r.remainingTotal.toLocaleString('tr-TR')} kalan)</span></td>
                         </tr>
@@ -2317,7 +2317,7 @@
                               <div class="h-full bg-emerald-400" style="width: ${r.pct}%"></div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.read.toLocaleString('tr-TR')}</td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.rounds > 0 ? `${r.rounds} hatim okundu` : `${r.read.toLocaleString('tr-TR')} adet`}</td>
                           <td class="px-2 py-2 text-right text-slate-300">${r.target.toLocaleString('tr-TR')}</td>
                           <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : 'text-amber-300'}">
                             ${r.rounds > 0 ? `${r.rounds} Tur Bitti` : `%${r.pct}`}
@@ -2370,7 +2370,7 @@
                               </div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.read.toLocaleString('tr-TR')}</td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.rounds > 0 ? `${r.rounds} hatim okundu` : `${r.read.toLocaleString('tr-TR')} adet`}</td>
                           <td class="px-2 py-2 text-right text-slate-300">${r.target.toLocaleString('tr-TR')}</td>
                           <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : 'text-indigo-200'}">
                             ${r.rounds > 0 ? `${r.rounds} Tur Bitti` : `%${r.pct}`}
@@ -2637,7 +2637,9 @@
               </div>
               ${completed
                 ? `<span class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> ${roundsDone} Tur Bitti${activeRemainder > 0 ? ` (+${activeRemainder})` : ''}</span>`
-                : `<span class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">${count} / ${myTarget}</span>`
+                : t.type === 'multi' && Array.isArray(t.parts) && t.parts.length > 0
+                  ? `<div class="shrink-0 flex flex-col items-end gap-1">${t.parts.map(p => `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold tabular-nums">${entry.parts?.[p.id] || 0}/${p.target}</span>`).join('')}</div>`
+                  : `<span class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">${count} / ${myTarget}</span>`
               }
             </div>
 
@@ -2649,7 +2651,7 @@
                 <span>Senin ilerlemen: <strong class="text-slate-800">%${pct}</strong></span>
                 ${isPersonal
                   ? `<span class="text-indigo-600 font-medium">Gizli (Sadece Sen)</span>`
-                  : `<span>Genel Toplam: <strong class="text-emerald-700">${orgTotal.toLocaleString('tr-TR')}</strong></span>`
+                  : `<span>Ekip Genel Toplam: <strong class="text-emerald-700">${orgTotal.toLocaleString('tr-TR')}</strong></span>`
                 }
               </div>
             </div>
@@ -2918,17 +2920,20 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:gap-px bg-slate-100">
               ${state.tesbihatlar.map(t => {
                 let completedCount = 0;
+                let totalRounds = 0;
                 let totalRead = 0;
+                const isOkuma = (t.category || 'hatim') === 'okuma';
                 staffList.forEach(u => {
                   const entry = getUserProgress(selectedWeekId, u.id, t.id);
                   if (isTesbihatCompleted(t, entry, u)) completedCount++;
+                  totalRounds += getCompletedRounds(t, entry, u);
                   totalRead += (entry.count || 0);
                 });
                 return `
                   <div class="bg-white p-3.5 flex items-center justify-between gap-3">
                     <div class="min-w-0">
                       <p class="font-bold text-xs text-slate-900 truncate">${t.title}</p>
-                      <p class="text-[11px] text-slate-500">Toplam okunan: <strong class="text-slate-700">${totalRead.toLocaleString('tr-TR')}</strong> adet</p>
+                      <p class="text-[11px] text-slate-500">${isOkuma ? `Okunan: <strong class="text-slate-700">${totalRead.toLocaleString('tr-TR')}</strong> adet` : `<strong class="text-slate-700">${totalRounds} hatim okundu</strong>`}</p>
                     </div>
                     <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${completedCount > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
                       ${completedCount} / ${staffList.length} bitirdi
