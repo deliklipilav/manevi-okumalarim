@@ -766,7 +766,8 @@
         if (Array.isArray(data.okumalar) && (data.okumalar.length > 0 || (Array.isArray(data.users) && data.users.length > 0))) {
           const nextProgress = {};
           data.okumalar.forEach(o => {
-            const wid = String(o.weekId);
+            const rawWid = String(o.weekId || '').trim();
+            const wid = rawWid.includes('T') ? normalizeSheetDate(rawWid) : rawWid;
             const uid = String(o.userId);
             const tid = String(o.tesbihatId);
             let parts = {};
@@ -2194,7 +2195,24 @@
     function getUserDailyReadCount(ymd, userId, tesbihat) {
       const store = tesbihat.isPersonal ? state.personalDailyReads : state.dailyReads;
       const raw = store?.[ymd]?.[userId];
-      if (raw && typeof raw === 'object' && raw[tesbihat.id]) return Number(raw[tesbihat.id]) || 0;
+      const dailyLocal = (raw && typeof raw === 'object' && raw[tesbihat.id]) ? (Number(raw[tesbihat.id]) || 0) : 0;
+
+      // Günlük okumalarda (ör. Cünnet-ül Esmâ) sunucudan gelen kayıt doğrudan YYYY-MM-DD anahtarında durur.
+      if ((tesbihat.period || 'weekly') === 'daily') {
+        const pEntry = state.progress?.[ymd]?.[userId]?.[tesbihat.id];
+        if (pEntry) {
+          const pCount = Number(pEntry.count) || 0;
+          const partsSum = (pEntry.parts && typeof pEntry.parts === 'object')
+            ? Object.values(pEntry.parts).reduce((a, b) => a + (Number(b) || 0), 0)
+            : 0;
+          const bestProg = Math.max(pCount, partsSum);
+          if (bestProg > 0 || dailyLocal > 0) return Math.max(dailyLocal, bestProg);
+        }
+        if (dailyLocal > 0) return dailyLocal;
+        return 0;
+      }
+
+      if (dailyLocal > 0) return dailyLocal;
       const mon = getMondayUtc(parseYmdUtc(ymd));
       const wid = getIsoWeekId(mon);
       const entry = getUserProgress(wid, userId, tesbihat.id);
