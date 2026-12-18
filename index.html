@@ -1151,9 +1151,23 @@
       return (entry.count || 0) >= getTargetForUser(tesbihat, user);
     }
 
+    function isTevhidHatmi(tesbihat) {
+      if (!tesbihat) return false;
+      return tesbihat.id === 't-6' || (tesbihat.title || '').toLocaleLowerCase('tr').includes('tevhid');
+    }
+
+    function getFullHatimTarget(tesbihat) {
+      if (!tesbihat) return 1;
+      if (isTevhidHatmi(tesbihat)) {
+        return (Number(tesbihat.target) >= 70000) ? Number(tesbihat.target) : 70000;
+      }
+      return Number(tesbihat.target) || 1;
+    }
+
     function getCompletedRounds(tesbihat, entry, user) {
-      if (!entry) return 0;
+      if (!entry || !tesbihat) return 0;
       if (tesbihat.type === 'multi') {
+        if (!Array.isArray(tesbihat.parts) || tesbihat.parts.length === 0) return 0;
         return Math.min(...tesbihat.parts.map(p => {
           const pt = getPartTargetForUser(tesbihat, p, user);
           return pt > 0 ? Math.floor((entry.parts?.[p.id] || 0) / pt) : 0;
@@ -2150,6 +2164,8 @@
 
           ${canSendWa ? (() => {
             const hatimRows = state.tesbihatlar.map(t => {
+              const tevhid = isTevhidHatmi(t);
+              const fullTarget = getFullHatimTarget(t);
               let totalRead = 0;
               let completedRounds = 0;
               let incompleteUsers = 0;
@@ -2160,14 +2176,19 @@
                 const c = entry.count || 0;
                 totalRead += c;
                 const rounds = getCompletedRounds(t, entry, u);
-                completedRounds += rounds;
+                if (!tevhid) completedRounds += rounds;
                 if (rounds === 0) {
                   incompleteUsers++;
                   remainingTotal += Math.max(0, target - c);
                 }
               });
-              const pct = scopedUsers.length ? Math.round(((scopedUsers.length - incompleteUsers) / scopedUsers.length) * 100) : 0;
-              return { t, totalRead, completedRounds, incompleteUsers, remainingTotal, pct };
+              if (tevhid) {
+                completedRounds = Math.floor(totalRead / fullTarget);
+              }
+              const pct = tevhid
+                ? (completedRounds > 0 && totalRead % fullTarget === 0 ? 100 : Math.min(100, Math.round(((totalRead % fullTarget) / fullTarget) * 100)))
+                : (scopedUsers.length ? Math.round(((scopedUsers.length - incompleteUsers) / scopedUsers.length) * 100) : 0);
+              return { t, tevhid, fullTarget, totalRead, completedRounds, incompleteUsers, remainingTotal, pct };
             });
             const totalBitenHatim = hatimRows.reduce((s, r) => s + r.completedRounds, 0);
             const totalBitmeyenHatim = hatimRows.reduce((s, r) => s + r.incompleteUsers, 0);
@@ -2244,7 +2265,7 @@
                               <div class="h-full bg-amber-400" style="width: ${r.pct}%"></div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.completedRounds} hatim okundu</td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.tevhid ? `${r.totalRead.toLocaleString('tr-TR')} / ${r.fullTarget.toLocaleString('tr-TR')}` : `${r.completedRounds} hatim okundu`}</td>
                           <td class="px-2 py-2 text-right font-bold text-emerald-300">${r.completedRounds}</td>
                           <td class="px-2 py-2 text-right font-bold text-rose-300">${r.incompleteUsers} kişi<span class="block text-[10px] font-normal text-slate-400">(${r.remainingTotal.toLocaleString('tr-TR')} kalan)</span></td>
                         </tr>
@@ -2274,15 +2295,16 @@
           })() : (() => {
             const didReadToday = currentUser.lastReadDate === TODAY_STR || todayReadCount > 0;
             const myRows = state.tesbihatlar.map(t => {
+              const tevhid = isTevhidHatmi(t);
               const target = getTargetForUser(t, currentUser) || 1;
               const entry = getUserProgress(selectedWeekId, currentUser.id, t.id);
               const read = entry.count || 0;
               const rounds = getCompletedRounds(t, entry, currentUser);
               const rem = read % target;
               const pct = rounds > 0 && rem === 0 ? 100 : Math.min(100, Math.round((rem / target) * 100));
-              return { t, target, read, rounds, rem, pct };
+              return { t, tevhid, target, read, rounds, rem, pct };
             });
-            const myCompletedTotal = myRows.reduce((s, r) => s + r.rounds, 0);
+            const myCompletedTotal = myRows.reduce((s, r) => s + (r.tevhid ? 0 : r.rounds), 0);
 
             return `
               <div class="rounded-xl p-3.5 border ${didReadToday ? 'bg-emerald-500/15 border-emerald-400/30' : 'bg-rose-500/20 border-rose-400/40'}">
@@ -2317,10 +2339,10 @@
                               <div class="h-full bg-emerald-400" style="width: ${r.pct}%"></div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.rounds} hatim okundu</td>
-                          <td class="px-2 py-2 text-right text-slate-300">${r.target.toLocaleString('tr-TR')}</td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.tevhid ? `${r.read.toLocaleString('tr-TR')} adet` : `${r.rounds} hatim okundu`}</td>
+                          <td class="px-2 py-2 text-right text-slate-300">${r.target.toLocaleString('tr-TR')}${r.tevhid ? '<span class="block text-[10px] text-slate-400">pay</span>' : ''}</td>
                           <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : 'text-amber-300'}">
-                            ${r.rounds > 0 ? `${r.rounds} Tur Bitti` : `%${r.pct}`}
+                            ${r.tevhid ? (r.rounds > 0 ? 'Payı Bitti' : `%${r.pct}`) : (r.rounds > 0 ? `${r.rounds} Tur Bitti` : `%${r.pct}`)}
                           </td>
                         </tr>
                       `).join('')}
@@ -2501,19 +2523,21 @@
               <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Genel Toplam (Tüm Kurumlar)</p>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 ${state.tesbihatlar.map(t => {
-                  const isOkuma = (t.category || 'hatim') === 'okuma';
+                  const tevhid = isTevhidHatmi(t);
+                  const fullTarget = getFullHatimTarget(t);
                   let completedCount = 0;
                   let totalRead = 0;
-                  state.users.forEach(u => {
+                  state.users.filter(u => !u.isDemoAdmin).forEach(u => {
                     const entry = getUserProgress(selectedWeekId, u.id, t.id);
                     totalRead += (entry.count || 0);
-                    completedCount += getCompletedRounds(t, entry, u);
+                    if (!tevhid) completedCount += getCompletedRounds(t, entry, u);
                   });
+                  if (tevhid) completedCount = Math.floor(totalRead / fullTarget);
                   return `
                     <div class="bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center justify-between gap-2">
                       <span class="font-bold text-xs text-slate-900 truncate">${t.title}</span>
                       <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-extrabold ${completedCount > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
-                        ${completedCount} hatim okundu
+                        ${tevhid ? `${totalRead.toLocaleString('tr-TR')} / ${fullTarget.toLocaleString('tr-TR')} (${completedCount} hatim)` : `${completedCount} hatim okundu`}
                       </span>
                     </div>
                   `;
@@ -2532,24 +2556,26 @@
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     ${state.tesbihatlar.map(t => {
-                      const isOkuma = (t.category || 'hatim') === 'okuma';
+                      const tevhid = isTevhidHatmi(t);
+                      const fullTarget = getFullHatimTarget(t);
                       let instCompleted = 0;
                       let instTotal = 0;
                       instUsers.forEach(u => {
                         const entry = getUserProgress(selectedWeekId, u.id, t.id);
                         instTotal += (entry.count || 0);
-                        instCompleted += getCompletedRounds(t, entry, u);
+                        if (!tevhid) instCompleted += getCompletedRounds(t, entry, u);
                       });
                       if (ozetten) {
                         const donem = getPeriodKeyForTesbihat(t, selectedWeekId);
                         instTotal += state.kurumOzeti.toplam?.[donem]?.[t.id] || 0;
-                        instCompleted += state.kurumOzeti.biten?.[donem]?.[t.id] || 0;
+                        if (!tevhid) instCompleted += state.kurumOzeti.biten?.[donem]?.[t.id] || 0;
                       }
+                      if (tevhid) instCompleted = Math.floor(instTotal / fullTarget);
                       return `
                         <div class="bg-slate-50 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
                           <span class="text-[11px] font-semibold text-slate-700 truncate">${t.title}</span>
                           <span class="shrink-0 text-[11px] font-bold ${instCompleted > 0 ? 'text-emerald-700' : 'text-slate-400'}">
-                            ${instCompleted} hatim
+                            ${tevhid ? `${instTotal.toLocaleString('tr-TR')} / ${fullTarget.toLocaleString('tr-TR')} (${instCompleted} hatim)` : `${instCompleted} hatim`}
                           </span>
                         </div>
                       `;
@@ -2919,24 +2945,26 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:gap-px bg-slate-100">
               ${state.tesbihatlar.map(t => {
+                const tevhid = isTevhidHatmi(t);
+                const fullTarget = getFullHatimTarget(t);
                 let completedCount = 0;
                 let totalRounds = 0;
                 let totalRead = 0;
-                const isOkuma = (t.category || 'hatim') === 'okuma';
                 staffList.forEach(u => {
                   const entry = getUserProgress(selectedWeekId, u.id, t.id);
                   if (isTesbihatCompleted(t, entry, u)) completedCount++;
-                  totalRounds += getCompletedRounds(t, entry, u);
+                  if (!tevhid) totalRounds += getCompletedRounds(t, entry, u);
                   totalRead += (entry.count || 0);
                 });
+                if (tevhid) totalRounds = Math.floor(totalRead / fullTarget);
                 return `
                   <div class="bg-white p-3.5 flex items-center justify-between gap-3">
                     <div class="min-w-0">
                       <p class="font-bold text-xs text-slate-900 truncate">${t.title}</p>
-                      <p class="text-[11px] text-slate-500"><strong class="text-slate-700">${totalRounds} hatim okundu</strong></p>
+                      <p class="text-[11px] text-slate-500"><strong class="text-slate-700">${tevhid ? `${totalRead.toLocaleString('tr-TR')} / ${fullTarget.toLocaleString('tr-TR')} (${totalRounds} hatim)` : `${totalRounds} hatim okundu`}</strong></p>
                     </div>
                     <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${completedCount > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
-                      ${completedCount} / ${staffList.length} bitirdi
+                      ${completedCount} / ${staffList.length} ${tevhid ? 'payını bitirdi' : 'bitirdi'}
                     </span>
                   </div>
                 `;
