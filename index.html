@@ -1986,7 +1986,7 @@
               <button id="change-pwd-btn" title="Şifre Değiştir" class="p-1.5 sm:p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition">
                 <i data-lucide="key-round" class="w-4 h-4"></i>
               </button>
-              <button id="bell-btn" title="Bildirimler ve Gün Sonu Raporu" class="relative p-1.5 sm:p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition">
+              <button id="bell-btn" title="Gün Sonu Raporum" class="relative p-1.5 sm:p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition">
                 <i data-lucide="bell" class="w-4 h-4"></i>
                 ${unreadCount > 0 ? `<span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500"></span>` : ''}
               </button>
@@ -2030,8 +2030,7 @@
       } else {
         tabs = [
           { id: 'my_readings', label: 'Okumalarım', icon: 'check-square' },
-          { id: 'history', label: 'Tablom', icon: 'table' },
-          { id: 'notifications', label: 'Bildirimler', icon: 'bell' }
+          { id: 'notifications', label: 'Gün Sonu Raporum', icon: 'bar-chart-3' }
         ];
       }
 
@@ -2061,7 +2060,7 @@
       if (activeTab === 'reports' && (isManagerRole(currentUser.role) || isITRole(currentUser.role))) return renderManagerContent();
       if (isITRole(currentUser.role)) return renderITSettings();
       if (isManagerRole(currentUser.role)) return renderManagerContent();
-      if (activeTab === 'history') return renderStaffHistory();
+      if (activeTab === 'history') return renderNotificationsPage();
       return renderMyReadingsContent();
     }
 
@@ -2608,6 +2607,7 @@
             `;
           })() : (() => {
             const didReadToday = currentUser.lastReadDate === TODAY_STR || todayReadCount > 0;
+            const totalsById = getPersonalAllTimeStats(currentUser.id);
             const myRows = state.tesbihatlar.map(t => {
               const tevhid = isTevhidHatmi(t);
               const target = getTargetForUser(t, currentUser) || 1;
@@ -2616,9 +2616,20 @@
               const rounds = getCompletedRounds(t, entry, currentUser);
               const rem = read % target;
               const pct = rounds > 0 && rem === 0 ? 100 : Math.min(100, Math.round((rem / target) * 100));
-              return { t, tevhid, target, read, rounds, rem, pct };
+              const allTimeRead = totalsById[t.id] || 0;
+              const allTimeRounds = target > 0 ? Math.floor(allTimeRead / target) : 0;
+              const badgeText = t.category === 'okuma' ? 'Münferit' : 'Toplu';
+              const badgeCls = t.category === 'okuma'
+                ? 'bg-amber-400/20 text-amber-200 border border-amber-400/30'
+                : 'bg-emerald-400/20 text-emerald-200 border border-emerald-400/30';
+              return { t, tevhid, target, read, rounds, rem, pct, allTimeRead, allTimeRounds, badgeText, badgeCls };
             });
             const myCompletedTotal = myRows.reduce((s, r) => s + (r.tevhid ? 0 : r.rounds), 0);
+            const allPersonalForKpi = (state.personalTesbihatlar?.[currentUser.id] || []).filter(t => !t.isDeleted || (totalsById[t.id] || 0) > 0);
+            const grandTotalRead = [...myRows.map(r => r.allTimeRead), ...allPersonalForKpi.map(t => totalsById[t.id] || 0)].reduce((a, b) => a + b, 0);
+            const grandTotalRounds = [...myRows.map(r => r.allTimeRounds), ...allPersonalForKpi.map(t => (t.target > 0 ? Math.floor((totalsById[t.id] || 0) / t.target) : 0))].reduce((a, b) => a + b, 0);
+            const startedCount = myRows.filter(r => r.allTimeRead > 0).length + allPersonalForKpi.filter(t => (totalsById[t.id] || 0) > 0).length;
+            const totalHatimCount = myRows.length + allPersonalForKpi.length;
 
             return `
               <div class="rounded-xl p-3.5 border ${didReadToday ? 'bg-emerald-500/15 border-emerald-400/30' : 'bg-rose-500/20 border-rose-400/40'}">
@@ -2627,20 +2638,38 @@
                     ? `Bugün ${todayReadCount.toLocaleString('tr-TR')} adet okuma girişi yaptınız. Allah kabul etsin.`
                     : 'Bugün henüz hiç okuma yapmadınız.'}
                 </p>
-                <p class="text-[11px] text-slate-300 mt-1">Bu hafta toplam <strong>${myCompletedTotal}</strong> hatim/okuma turu tamamladınız.</p>
+                <p class="text-[11px] text-slate-300 mt-1">Bu hafta toplam <strong>${myCompletedTotal}</strong> hatim/okuma turu tamamladınız. Okumalarım'da girdiğin her okuma buraya anında yansır.</p>
               </div>
 
+              <!-- Tüm Zamanlar Kişisel Özet KPI (Tablom + Rapor birleştirildi) -->
+              <div class="grid grid-cols-3 gap-2.5">
+                <div class="bg-white/10 rounded-xl p-3 text-center">
+                  <p class="text-[11px] text-slate-300">Toplam Okunan</p>
+                  <p class="text-lg font-extrabold text-white tabular-nums mt-0.5">${grandTotalRead.toLocaleString('tr-TR')}</p>
+                </div>
+                <div class="bg-white/10 rounded-xl p-3 text-center">
+                  <p class="text-[11px] text-slate-300">Biten Tur</p>
+                  <p class="text-lg font-extrabold text-emerald-300 tabular-nums mt-0.5">${grandTotalRounds}</p>
+                </div>
+                <div class="bg-white/10 rounded-xl p-3 text-center">
+                  <p class="text-[11px] text-slate-300">Aktif Hatim</p>
+                  <p class="text-lg font-extrabold text-indigo-300 tabular-nums mt-0.5">${startedCount} / ${totalHatimCount}</p>
+                </div>
+              </div>
+
+              <!-- Birleştirilmiş Hatim & Okuma Tablosu -->
               <div class="bg-white/5 rounded-xl border border-white/10 overflow-hidden">
-                <div class="px-3.5 py-2.5 border-b border-white/10">
-                  <span class="text-xs font-bold text-slate-100">Bu Hafta Hatimlerde Okunanlarım (${(WEEKS.find(w => w.id === selectedWeekId) || {}).short || selectedWeekId})</span>
+                <div class="px-3.5 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-slate-100">Hatim Tablom &amp; Haftalık Özet (${(WEEKS.find(w => w.id === selectedWeekId) || {}).short || selectedWeekId})</span>
+                  <span class="text-[10px] text-emerald-300 font-semibold">Canlı Senkron</span>
                 </div>
                 <div class="overflow-x-auto">
                   <table class="w-full text-left text-xs">
                     <thead class="bg-white/5 text-[11px] text-slate-300">
                       <tr>
                         <th class="px-2 py-2 font-semibold">Hatim / Okuma</th>
-                        <th class="px-2 py-2 font-semibold text-right">Okunan</th>
-                        <th class="px-2 py-2 font-semibold text-right">Hedef</th>
+                        <th class="px-2 py-2 font-semibold text-right">Bu Hafta</th>
+                        <th class="px-2 py-2 font-semibold text-right">Toplam</th>
                         <th class="px-2 py-2 font-semibold text-right">Durum</th>
                       </tr>
                     </thead>
@@ -2648,15 +2677,23 @@
                       ${myRows.map(r => `
                         <tr>
                           <td class="px-2 py-2">
-                            <p class="font-semibold text-white max-w-[110px] sm:max-w-[220px]">${r.t.title}</p>
-                            <div class="w-full max-w-[110px] h-1.5 rounded-full bg-white/10 mt-1 overflow-hidden">
-                              <div class="h-full bg-emerald-400" style="width: ${r.pct}%"></div>
+                            <p class="font-semibold text-white max-w-[120px] sm:max-w-[220px] leading-snug">${r.t.title}</p>
+                            <div class="flex items-center gap-1.5 mt-1">
+                              <span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${r.badgeCls}">${r.badgeText}</span>
+                              <div class="w-16 sm:w-24 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                                <div class="h-full ${r.rounds > 0 ? 'bg-emerald-400' : 'bg-amber-400'}" style="width: ${r.pct}%"></div>
+                              </div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.tevhid ? `${r.read.toLocaleString('tr-TR')} adet` : `${r.rounds} hatim okundu`}</td>
-                          <td class="px-2 py-2 text-right text-slate-300">${r.target.toLocaleString('tr-TR')}${r.tevhid ? '<span class="block text-[10px] text-slate-400">pay</span>' : ''}</td>
-                          <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : 'text-amber-300'}">
-                            ${r.tevhid ? (r.rounds > 0 ? 'Payı Bitti' : `%${r.pct}`) : (r.rounds > 0 ? (isCunnetEsma(r.t) ? `${r.rounds} Ad. Okundu` : `${r.rounds} Tur Bitti`) : `%${r.pct}`)}
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200 tabular-nums">
+                            ${r.read.toLocaleString('tr-TR')}
+                            <span class="block text-[10px] font-normal text-slate-400">/ ${r.target.toLocaleString('tr-TR')}${r.tevhid ? ' pay' : ''}</span>
+                          </td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-300 tabular-nums">${r.allTimeRead.toLocaleString('tr-TR')}</td>
+                          <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : r.read > 0 ? 'text-amber-300' : 'text-slate-400'}">
+                            ${r.tevhid
+                              ? (r.rounds > 0 ? 'Payı Bitti' : r.read > 0 ? `%${r.pct}` : 'Başlanmadı')
+                              : (r.rounds > 0 ? (isCunnetEsma(r.t) ? `${r.rounds} Ad. Okundu` : `${r.rounds} Tur Bitti`) : r.read > 0 ? `%${r.pct}` : 'Başlanmadı')}
                           </td>
                         </tr>
                       `).join('')}
@@ -2667,7 +2704,11 @@
             `;
           })()}
           ${(() => {
-            const myPersonalList = getPersonalHatimsForReportWeek(selectedWeekId, currentUser.id);
+            const totalsById = getPersonalAllTimeStats(currentUser.id);
+            const weekList = getPersonalHatimsForReportWeek(selectedWeekId, currentUser.id);
+            const weekIds = new Set(weekList.map(x => x.id));
+            const extraAllTime = (state.personalTesbihatlar?.[currentUser.id] || []).filter(t => !weekIds.has(t.id) && (totalsById[t.id] || 0) > 0);
+            const myPersonalList = [...weekList, ...extraAllTime];
             if (!myPersonalList.length) return '';
             const myPersonalRows = myPersonalList.map(t => {
               const target = t.target || 1;
@@ -2676,21 +2717,22 @@
               const rounds = getCompletedRounds(t, entry, currentUser);
               const rem = read % target;
               const pct = rounds > 0 && rem === 0 ? 100 : Math.min(100, Math.round((rem / target) * 100));
-              return { t, target, read, rounds, pct };
+              const allTimeRead = totalsById[t.id] || 0;
+              return { t, target, read, rounds, pct, allTimeRead };
             });
             return `
               <div class="bg-indigo-500/10 rounded-xl border border-indigo-400/25 overflow-hidden">
                 <div class="px-3.5 py-2.5 border-b border-indigo-400/20 flex items-center justify-between gap-2">
                   <span class="text-xs font-bold text-indigo-200">Şahsi Hatimlerim (Bireysel • Topluya Karışmaz)</span>
-                  <span class="text-[10px] font-semibold text-indigo-300">${myPersonalRows.length} aktif</span>
+                  <span class="text-[10px] font-semibold text-indigo-300">${myPersonalRows.length} kayıt</span>
                 </div>
                 <div class="overflow-x-auto">
                   <table class="w-full text-left text-xs">
                     <thead class="bg-white/5 text-[11px] text-slate-300">
                       <tr>
                         <th class="px-2 py-2 font-semibold">Şahsi Hatim</th>
-                        <th class="px-2 py-2 font-semibold text-right">Okunan</th>
-                        <th class="px-2 py-2 font-semibold text-right">Hedef</th>
+                        <th class="px-2 py-2 font-semibold text-right">Bu Hafta</th>
+                        <th class="px-2 py-2 font-semibold text-right">Toplam</th>
                         <th class="px-2 py-2 font-semibold text-right">Durum</th>
                       </tr>
                     </thead>
@@ -2698,18 +2740,21 @@
                       ${myPersonalRows.map(r => `
                         <tr>
                           <td class="px-2 py-2">
-                            <p class="font-semibold text-white max-w-[110px] sm:max-w-[220px]">${r.t.title}</p>
+                            <p class="font-semibold text-white max-w-[120px] sm:max-w-[220px] leading-snug">${r.t.title}${r.t.isDeleted ? ' <span class="text-[10px] font-normal text-slate-400">(Silindi)</span>' : ''}</p>
                             <div class="flex items-center gap-1.5 mt-0.5">
                               <span class="text-[10px] text-indigo-300">${PERIOD_LABELS[r.t.period || 'weekly'] || 'Haftalık'}</span>
-                              <div class="w-20 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                              <div class="w-16 sm:w-20 h-1.5 rounded-full bg-white/10 overflow-hidden">
                                 <div class="h-full bg-indigo-400" style="width: ${r.pct}%"></div>
                               </div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.rounds} hatim okundu</td>
-                          <td class="px-2 py-2 text-right text-slate-300">${r.target.toLocaleString('tr-TR')}</td>
-                          <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : 'text-indigo-200'}">
-                            ${r.rounds > 0 ? `${r.rounds} Tur Bitti` : `%${r.pct}`}
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200 tabular-nums">
+                            ${r.read.toLocaleString('tr-TR')}
+                            <span class="block text-[10px] font-normal text-slate-400">/ ${r.target.toLocaleString('tr-TR')}</span>
+                          </td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-300 tabular-nums">${r.allTimeRead.toLocaleString('tr-TR')}</td>
+                          <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : r.read > 0 ? 'text-indigo-200' : 'text-slate-400'}">
+                            ${r.rounds > 0 ? `${r.rounds} Tur Bitti` : r.read > 0 ? `%${r.pct}` : 'Başlanmadı'}
                           </td>
                         </tr>
                       `).join('')}
