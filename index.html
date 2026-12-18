@@ -384,7 +384,7 @@
     }
     let activeTab = 'home'; // 'home' | 'my_readings' | 'reports' | 'history' | 'manage' | 'notifications'
     let selectedWeekId = CURRENT_WEEK_ID;
-    let heatmapMode = 'daily'; // 'daily' | 'weekly' | 'monthly'
+    let heatmapMode = 'daily'; // 'daily' | 'monthly'
     let heatmapMonthId = (MONTHS[0] && MONTHS[0].id) || TODAY_STR.slice(0, 7);
     // ---------- PWA & PUSH BİLDİRİM YARDIMCILARI ----------
     let deferredInstallPrompt = null;
@@ -2346,17 +2346,6 @@
             future: ymd > TODAY_STR
           });
         }
-      } else if (heatmapMode === 'weekly') {
-        const mWeeks = WEEKS.filter(w => w.monthId === heatmapMonthId).slice().reverse();
-        const mObj = validMonths.find(m => m.id === heatmapMonthId);
-        periodNote = mObj ? `${mObj.name} haftaları` : heatmapMonthId;
-        columns = mWeeks.map(w => ({
-          weekId: w.id,
-          shortLabel: `${w.weekName.replace('. Hafta', '.Hf')}`,
-          fullLabel: `${w.monthShort} ${w.weekName} (${w.short})`,
-          isToday: w.isCurrent,
-          future: false
-        }));
       } else {
         const [yy, mm] = heatmapMonthId.split('-').map(Number);
         const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
@@ -2391,7 +2380,6 @@
             <div class="flex items-center gap-1.5">
               <select id="heatmap-mode-select" class="px-2 py-1 rounded-lg bg-slate-800 border border-white/15 text-[11px] font-semibold text-white focus:outline-none focus:ring-2 focus:ring-emerald-400">
                 <option value="daily" ${heatmapMode === 'daily' ? 'selected' : ''}>Günlük (Haftanın Günleri)</option>
-                <option value="weekly" ${heatmapMode === 'weekly' ? 'selected' : ''}>Haftalık (Ayın Haftaları)</option>
                 <option value="monthly" ${heatmapMode === 'monthly' ? 'selected' : ''}>Aylık (Tüm Ay)</option>
               </select>
               ${heatmapMode !== 'daily' ? `
