@@ -814,6 +814,15 @@
             });
           });
           if (!nextPersonal[uid]) nextPersonal[uid] = [];
+          // Aynı id birden fazla satırda varsa (ör. düzenleme sonrası eski satır silindi olarak duruyorsa) son kaydı tut
+          const dedupPersonal = new Map();
+          nextPersonal[uid].forEach(item => {
+            const prev = dedupPersonal.get(item.id);
+            if (!prev || !item.isDeleted || prev.isDeleted) {
+              dedupPersonal.set(item.id, item);
+            }
+          });
+          nextPersonal[uid] = Array.from(dedupPersonal.values());
           const remoteIds = new Set(nextPersonal[uid].map(x => x.id));
           (state.personalTesbihatlar?.[uid] || []).forEach(item => {
             if (!item.isDeleted && !remoteIds.has(item.id)) {
@@ -1075,6 +1084,7 @@
     function getHatimImage(t) {
       if (!t) return '';
       if (t.imgKey && HATIM_IMAGES[t.imgKey]) return HATIM_IMAGES[t.imgKey];
+      if (t.isPersonal) return '';
       const byId = {
         't-1': 'cunnet',
         't-2': 'istigfar',
@@ -1633,20 +1643,25 @@
         let totalSessionToSave = 0;
 
         if (isMulti) {
+          const completedRounds = Math.min(...t.parts.map(px => {
+            const ptgt = getPartTargetForUser(t, px, currentUser);
+            return Math.floor((entry.parts?.[px.id] || 0) / ptgt);
+          }));
           const cards = t.parts.map((p, idx) => {
             const partTarget = getPartTargetForUser(t, p, currentUser);
             const already = entry.parts?.[p.id] || 0;
+            const partCap = (completedRounds + 1) * partTarget;
             const sCnt = partSessions[p.id] || 0;
             totalSessionToSave += sCnt;
             const totalAfter = already + sCnt;
-            const roundTarget = (Math.floor(totalAfter / partTarget) + 1) * partTarget;
-            const remaining = (totalAfter > 0 && totalAfter % partTarget === 0) ? 0 : (roundTarget - totalAfter);
+            const remaining = Math.max(0, partCap - totalAfter);
+            const isFull = remaining === 0;
 
             return `
-              <div class="bg-slate-900 rounded-2xl p-3 text-white shadow-inner">
+              <div class="bg-slate-900 rounded-2xl p-3 text-white shadow-inner ${isFull ? 'opacity-80 ring-1 ring-emerald-500/40' : ''}">
                 <div class="flex items-start justify-between gap-2 mb-2 px-0.5">
                   <span class="text-[11px] font-semibold text-slate-200 leading-snug">${p.label}</span>
-                  <span class="shrink-0 text-[11px] font-bold text-amber-300 tabular-nums">${totalAfter} / ${partTarget} <span class="text-slate-400 font-medium">(Kalan: ${remaining})</span></span>
+                  <span class="shrink-0 text-[11px] font-bold ${isFull ? 'text-emerald-300' : 'text-amber-300'} tabular-nums">${totalAfter} / ${partCap} <span class="text-slate-400 font-medium">${isFull ? '(Doldu)' : `(Kalan: ${remaining})`}</span></span>
                 </div>
                 <div class="flex items-center justify-between gap-3">
                   <div class="flex items-center gap-3">
@@ -1658,10 +1673,10 @@
                       <button data-part-zero="${p.id}" type="button" class="zikir-part-zero px-2.5 py-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-[11px] font-semibold">Sıfırla</button>
                     </div>
                   </div>
-                  <button data-part-tap="${p.id}" type="button"
-                    class="zikir-part-tap zikir-ring w-20 h-20 rounded-full bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 shadow-lg shadow-emerald-900/50 border-4 border-emerald-300/30 flex flex-col items-center justify-center transition select-none shrink-0">
-                    <i data-lucide="fingerprint" class="w-5 h-5 mb-0.5 text-white/90"></i>
-                    <span class="text-[10px] font-bold tracking-wide">OKU (+1)</span>
+                  <button data-part-tap="${p.id}" type="button" ${isFull ? 'disabled' : ''}
+                    class="zikir-part-tap zikir-ring w-20 h-20 rounded-full ${isFull ? 'bg-slate-700 border-slate-500/30 cursor-not-allowed' : 'bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 border-emerald-300/30 shadow-lg shadow-emerald-900/50'} border-4 flex flex-col items-center justify-center transition select-none shrink-0">
+                    <i data-lucide="${isFull ? 'check' : 'fingerprint'}" class="w-5 h-5 mb-0.5 text-white/90"></i>
+                    <span class="text-[10px] font-bold tracking-wide">${isFull ? 'DOLDU' : 'OKU (+1)'}</span>
                   </button>
                 </div>
               </div>
@@ -1735,6 +1750,14 @@
           document.querySelectorAll('.zikir-part-tap').forEach(btn => {
             btn.addEventListener('click', () => {
               const pid = btn.getAttribute('data-part-tap');
+              const completedRounds = Math.min(...t.parts.map(px => {
+                const ptgt = getPartTargetForUser(t, px, currentUser);
+                return Math.floor((entry.parts?.[px.id] || 0) / ptgt);
+              }));
+              const partObj = t.parts.find(px => px.id === pid);
+              const partCap = (completedRounds + 1) * getPartTargetForUser(t, partObj, currentUser);
+              const already = entry.parts?.[pid] || 0;
+              if (already + (partSessions[pid] || 0) >= partCap) return;
               partSessions[pid] = (partSessions[pid] || 0) + 1;
               if (navigator.vibrate) navigator.vibrate(15);
               playClickTone();
@@ -2682,7 +2705,7 @@
                   <h3 class="font-bold text-slate-900 text-sm">${t.title}</h3>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${t.period === 'daily' ? 'bg-amber-100 text-amber-800' : t.period === 'monthly' ? 'bg-purple-100 text-purple-800' : 'bg-emerald-100 text-emerald-800'}">${PERIOD_LABELS[t.period || 'weekly']}</span>
                   ${!isPersonal ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${(t.category || 'hatim') === 'okuma' ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-700'}">${CATEGORY_LABELS[t.category || 'hatim']}</span>` : ''}
-                  ${isPersonal ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-semibold">Özel</span><button data-del-personal="${t.id}" title="Özel Hatmi Sil" class="del-personal-btn px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-semibold transition">Sil</button>` : ''}
+                  ${isPersonal ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-semibold">Özel</span><button data-edit-personal="${t.id}" title="Özel Hatmi Düzenle" class="edit-personal-btn px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] font-semibold transition">Düzenle</button><button data-del-personal="${t.id}" title="Özel Hatmi Sil" class="del-personal-btn px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-semibold transition">Sil</button>` : ''}
                 </div>
                 <p class="text-xs text-slate-500 mt-0.5">${t.description}</p>
                 ${t.arabic ? `<div dir="rtl" lang="ar" class="mt-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-100 text-slate-800 text-sm leading-relaxed font-serif whitespace-pre-line">${t.arabic}</div>` : ''}
@@ -3695,6 +3718,73 @@
         });
       });
 
+      document.querySelectorAll('.edit-personal-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.getAttribute('data-edit-personal');
+          const list = state.personalTesbihatlar[currentUser.id] || [];
+          const pObj = list.find(x => x.id === pid);
+          if (!pObj) return;
+          const escAttr = (v) => String(v || '').replace(/"/g, '&quot;');
+          openModal(`
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-slate-900">Özel Hatmi Düzenle</h3>
+              <button id="close-edit-pers-btn" aria-label="Kapat" class="p-1 text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="edit-personal-form" class="space-y-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Hatim / Alışkanlık Adı</label>
+                <input id="ep-title" type="text" value="${escAttr(pObj.title)}" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kısa Açıklama</label>
+                <input id="ep-desc" type="text" value="${escAttr(pObj.description)}" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Periyot</label>
+                  <select id="ep-period" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                    <option value="daily" ${pObj.period === 'daily' ? 'selected' : ''}>Günlük</option>
+                    <option value="weekly" ${(pObj.period || 'weekly') === 'weekly' ? 'selected' : ''}>Haftalık</option>
+                    <option value="monthly" ${pObj.period === 'monthly' ? 'selected' : ''}>Aylık</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Hedef Adet</label>
+                  <input id="ep-target" type="number" min="1" value="${Number(pObj.target) || 1}" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <button id="cancel-edit-pers-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Vazgeç</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Kaydet</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('close-edit-pers-btn').addEventListener('click', closeModal);
+          document.getElementById('cancel-edit-pers-btn').addEventListener('click', closeModal);
+          document.getElementById('edit-personal-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const title = document.getElementById('ep-title').value.trim();
+            const description = document.getElementById('ep-desc').value.trim();
+            const period = document.getElementById('ep-period').value || 'weekly';
+            const target = parseInt(document.getElementById('ep-target').value, 10);
+            if (!title || !Number.isFinite(target) || target < 1) return;
+            const s1 = Math.max(1, Math.round(target / 10));
+            const s2 = Math.max(1, Math.round(target / 4));
+            pObj.title = title;
+            pObj.description = description;
+            pObj.period = period;
+            pObj.target = target;
+            pObj.quickSteps = [...new Set([1, s1, s2])];
+            saveState();
+            syncToGoogleSheets('deletePersonalHatim', { id: pObj.id, userId: currentUser.id });
+            syncToGoogleSheets('addPersonalHatim', { ...pObj, userId: currentUser.id });
+            closeModal();
+            showToast('Özel hatim güncellendi!');
+            render();
+          });
+        });
+      });
+
       const openPersonalBtn = document.getElementById('open-add-personal-btn');
       if (openPersonalBtn) {
         openPersonalBtn.addEventListener('click', () => {
@@ -3847,34 +3937,115 @@
         btn.addEventListener('click', () => {
           const tid = btn.getAttribute('data-custom');
           const t = findTesbihatById(tid);
+          const entry = getUserProgress(selectedWeekId, currentUser.id, tid);
+          const isMulti = t.type === 'multi' && Array.isArray(t.parts) && t.parts.length > 0;
+          const partLimits = {};
+
           openModal(`
-            <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center justify-between mb-3">
               <h3 class="font-bold text-slate-900">${t.title} - Sayı Ekle</h3>
               <button id="close-modal-btn" aria-label="Kapat" class="p-1 text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
-            <form id="custom-entry-form" class="space-y-3">
-              ${t.type === 'multi' ? `
-                <div>
-                  <label class="block text-xs font-semibold text-slate-600 mb-1">Bölüm Seçin</label>
-                  <select id="custom-part-id" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
-                    ${t.parts.map(p => `<option value="${p.id}">${p.label} (Hedef: ${p.target})</option>`).join('')}
-                  </select>
-                </div>
-              ` : ''}
-              <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">Bugün Okunan Adet</label>
-                <input id="custom-amount" type="number" min="1" max="${getTargetForUser(t, currentUser)}" placeholder="Örn: 150" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm" />
-              </div>
-              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm">Kaydet</button>
+            ${isMulti ? `<p class="text-xs text-slate-500 mb-3">Her bölüm için ayrı sayı girin. Bir bölüme kendi hedefinden/kalanından fazlası eklenemez.</p>` : ''}
+            <form id="custom-entry-form" novalidate class="space-y-3">
+              ${isMulti ? (() => {
+                const completedRounds = Math.min(...t.parts.map(px => {
+                  const ptgt = (typeof getPartTargetForUser === 'function') ? getPartTargetForUser(t, px, currentUser) : px.target;
+                  return Math.floor((entry.parts?.[px.id] || 0) / ptgt);
+                }));
+                return t.parts.map(p => {
+                  const partTarget = (typeof getPartTargetForUser === 'function') ? getPartTargetForUser(t, p, currentUser) : p.target;
+                  const already = entry.parts?.[p.id] || 0;
+                  const partCap = (completedRounds + 1) * partTarget;
+                  const rem = Math.max(0, partCap - already);
+                  const isFull = rem === 0;
+                  partLimits[p.id] = { label: p.label, target: partCap, max: rem, already };
+                  return `
+                    <div class="p-3 rounded-xl border ${isFull ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-slate-50'} space-y-1.5">
+                      <div class="flex items-start justify-between gap-2">
+                        <label for="custom-part-${p.id}" class="text-xs font-bold text-slate-800 leading-snug">${p.label}</label>
+                        <span class="shrink-0 text-[11px] font-semibold ${isFull ? 'text-emerald-800 bg-emerald-100' : 'text-emerald-700 bg-emerald-50'} px-2 py-0.5 rounded-lg">${already} / ${partCap}${isFull ? ' • Doldu' : ''}</span>
+                      </div>
+                      <input id="custom-part-${p.id}" data-custom-part="${p.id}" type="number" min="0" max="${rem}" ${isFull ? 'disabled placeholder="Tamamlandı — diğer bölümü bitirin"' : `placeholder="En fazla ${rem} adet"`} class="custom-part-input w-full px-3 py-2 rounded-xl border border-slate-200 ${isFull ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white'} text-sm" />
+                      <p class="text-[11px] ${isFull ? 'text-emerald-700 font-medium' : 'text-slate-500'}">${isFull ? 'Bu bölüm tamamlandı; diğer bölüm bitmeden yeni tura geçilemez.' : `Bu tur için en fazla <strong>${rem}</strong> adet girebilirsiniz.`}</p>
+                    </div>
+                  `;
+                }).join('');
+              })() : (() => {
+                const tgt = getTargetForUser(t, currentUser);
+                const already = entry.count || 0;
+                const rem = already % tgt === 0 ? tgt : (tgt - (already % tgt));
+                return `
+                  <div>
+                    <label for="custom-amount" class="block text-xs font-semibold text-slate-600 mb-1">Bugün Okunan Adet <span class="text-slate-400 font-normal">(Bu tur kalan: ${rem} / Hedef: ${tgt})</span></label>
+                    <input id="custom-amount" type="number" min="1" max="${rem}" placeholder="En fazla ${rem} adet" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm" />
+                  </div>
+                `;
+              })()}
+              <p id="custom-entry-error" role="alert" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700"></p>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition">Kaydet</button>
             </form>
           `);
           document.getElementById('close-modal-btn').addEventListener('click', closeModal);
           document.getElementById('custom-entry-form').addEventListener('submit', (e) => {
             e.preventDefault();
-            const amt = parseInt(document.getElementById('custom-amount').value, 10);
-            const partEl = document.getElementById('custom-part-id');
-            closeModal();
-            addReadingCount(tid, amt, partEl ? partEl.value : null);
+            const errEl = document.getElementById('custom-entry-error');
+            errEl.classList.add('hidden');
+            errEl.textContent = '';
+
+            if (isMulti) {
+              const partAmounts = {};
+              let hasAny = false;
+              let errMsg = '';
+              document.querySelectorAll('.custom-part-input').forEach(inp => {
+                if (errMsg) return;
+                const pid = inp.getAttribute('data-custom-part');
+                const raw = inp.value.trim();
+                if (!raw) return;
+                const val = parseInt(raw, 10);
+                const lim = partLimits[pid];
+                if (isNaN(val) || val < 0) {
+                  errMsg = `${lim.label} için geçerli bir sayı girin.`;
+                  return;
+                }
+                if (val === 0) return;
+                if (val > lim.max) {
+                  errMsg = `${lim.label} için en fazla ${lim.max} adet girebilirsiniz (hedef: ${lim.target}).`;
+                  return;
+                }
+                partAmounts[pid] = val;
+                hasAny = true;
+              });
+              if (errMsg) {
+                errEl.textContent = errMsg;
+                errEl.classList.remove('hidden');
+                return;
+              }
+              if (!hasAny) {
+                errEl.textContent = 'Lütfen en az bir bölüm için adet girin.';
+                errEl.classList.remove('hidden');
+                return;
+              }
+              closeModal();
+              addReadingCountsMulti(tid, partAmounts);
+            } else {
+              const tgt = getTargetForUser(t, currentUser);
+              const already = entry.count || 0;
+              const rem = already % tgt === 0 ? tgt : (tgt - (already % tgt));
+              const amt = parseInt(document.getElementById('custom-amount').value, 10);
+              if (isNaN(amt) || amt < 1) {
+                errEl.textContent = 'Lütfen en az 1 adet girin.';
+                errEl.classList.remove('hidden');
+                return;
+              }
+              if (amt > rem) {
+                errEl.textContent = `Bu tur için en fazla ${rem} adet girebilirsiniz (hedef: ${tgt}).`;
+                errEl.classList.remove('hidden');
+                return;
+              }
+              closeModal();
+              addReadingCount(tid, amt, null);
+            }
           });
         });
       });
