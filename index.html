@@ -729,6 +729,21 @@
                 { id: 'p-2', label: '2. Bölüm — Vallâhi inneke le gâlibün alâ emrik', target: 1461 }
               ];
               resolvedTarget = 2922;
+              if (currentUser && currentUser.role === 'general_it' && !window._t8SunucuSenkronizeEdildi) {
+                window._t8SunucuSenkronizeEdildi = true;
+                aktarilacak.push(['updateTesbihat', {
+                  id: String(t.id),
+                  title: String(t.title),
+                  description: String(t.description || ''),
+                  arabic: String(t.arabic || ''),
+                  type: resolvedType,
+                  parts: resolvedParts,
+                  target: resolvedTarget,
+                  institutionTargets,
+                  period: String(t.period || 'weekly'),
+                  category: String(t.category || 'hatim')
+                }]);
+              }
             }
             return {
               id: String(t.id),
@@ -809,6 +824,8 @@
           state.personalTesbihatlar = { [uid]: nextPersonal[uid] };
           if (state.eskiSurumden) {
             delete state.eskiSurumden;
+          }
+          if (aktarilacak.length > 0) {
             aktarilacak.forEach(([a, p]) => syncToGoogleSheets(a, p));
           }
           updated = true;
@@ -1091,6 +1108,15 @@
       return '';
     }
     const CATEGORY_LABELS = { hatim: 'Toplu Hatim', okuma: 'Münferit Okuma' };
+    function isCunnetEsma(t) {
+      if (!t) return false;
+      if (String(t.id) === 't-1') return true;
+      return (t.title || '').toLocaleLowerCase('tr').includes('cünnet');
+    }
+    function formatBitenEtiket(t, count, withOkundu = true) {
+      if (isCunnetEsma(t)) return `${count} Ad. Okundu`;
+      return withOkundu ? `${count} hatim okundu` : `${count} hatim`;
+    }
     function getPeriodKeyForTesbihat(tesbihat, weekId = selectedWeekId) {
       const p = tesbihat?.period || 'weekly';
       if (p === 'daily') return TODAY_STR;
@@ -2265,7 +2291,7 @@
                               <div class="h-full bg-amber-400" style="width: ${r.pct}%"></div>
                             </div>
                           </td>
-                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.tevhid ? `${r.totalRead.toLocaleString('tr-TR')} / ${r.fullTarget.toLocaleString('tr-TR')}` : `${r.completedRounds} hatim okundu`}</td>
+                          <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.tevhid ? `${r.totalRead.toLocaleString('tr-TR')} / ${r.fullTarget.toLocaleString('tr-TR')}` : formatBitenEtiket(r.t, r.completedRounds, true)}</td>
                           <td class="px-2 py-2 text-right font-bold text-emerald-300">${r.completedRounds}</td>
                           <td class="px-2 py-2 text-right font-bold text-rose-300">${r.incompleteUsers} kişi<span class="block text-[10px] font-normal text-slate-400">(${r.remainingTotal.toLocaleString('tr-TR')} kalan)</span></td>
                         </tr>
@@ -2342,7 +2368,7 @@
                           <td class="px-2 py-2 text-right font-semibold text-slate-200">${r.tevhid ? `${r.read.toLocaleString('tr-TR')} adet` : `${r.rounds} hatim okundu`}</td>
                           <td class="px-2 py-2 text-right text-slate-300">${r.target.toLocaleString('tr-TR')}${r.tevhid ? '<span class="block text-[10px] text-slate-400">pay</span>' : ''}</td>
                           <td class="px-2 py-2 text-right font-bold ${r.rounds > 0 ? 'text-emerald-300' : 'text-amber-300'}">
-                            ${r.tevhid ? (r.rounds > 0 ? 'Payı Bitti' : `%${r.pct}`) : (r.rounds > 0 ? `${r.rounds} Tur Bitti` : `%${r.pct}`)}
+                            ${r.tevhid ? (r.rounds > 0 ? 'Payı Bitti' : `%${r.pct}`) : (r.rounds > 0 ? (isCunnetEsma(r.t) ? `${r.rounds} Ad. Okundu` : `${r.rounds} Tur Bitti`) : `%${r.pct}`)}
                           </td>
                         </tr>
                       `).join('')}
@@ -2537,7 +2563,7 @@
                     <div class="bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center justify-between gap-2">
                       <span class="font-bold text-xs text-slate-900 truncate">${t.title}</span>
                       <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-extrabold ${completedCount > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
-                        ${tevhid ? `${totalRead.toLocaleString('tr-TR')} / ${fullTarget.toLocaleString('tr-TR')} (${completedCount} hatim)` : `${completedCount} hatim okundu`}
+                        ${tevhid ? `${totalRead.toLocaleString('tr-TR')} / ${fullTarget.toLocaleString('tr-TR')} (${completedCount} hatim)` : formatBitenEtiket(t, completedCount, true)}
                       </span>
                     </div>
                   `;
@@ -2575,7 +2601,7 @@
                         <div class="bg-slate-50 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
                           <span class="text-[11px] font-semibold text-slate-700 truncate">${t.title}</span>
                           <span class="shrink-0 text-[11px] font-bold ${instCompleted > 0 ? 'text-emerald-700' : 'text-slate-400'}">
-                            ${tevhid ? `${instTotal.toLocaleString('tr-TR')} / ${fullTarget.toLocaleString('tr-TR')} (${instCompleted} hatim)` : `${instCompleted} hatim`}
+                            ${tevhid ? `${instTotal.toLocaleString('tr-TR')} / ${fullTarget.toLocaleString('tr-TR')} (${instCompleted} hatim)` : formatBitenEtiket(t, instCompleted, false)}
                           </span>
                         </div>
                       `;
@@ -2662,7 +2688,7 @@
                 ${t.arabic ? `<div dir="rtl" lang="ar" class="mt-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-100 text-slate-800 text-sm leading-relaxed font-serif whitespace-pre-line">${t.arabic}</div>` : ''}
               </div>
               ${completed
-                ? `<span class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> ${roundsDone} Tur Bitti${activeRemainder > 0 ? ` (+${activeRemainder})` : ''}</span>`
+                ? `<span class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> ${isCunnetEsma(t) ? `${roundsDone} Ad. Okundu` : `${roundsDone} Tur Bitti`}${activeRemainder > 0 ? ` (+${activeRemainder})` : ''}</span>`
                 : t.type === 'multi' && Array.isArray(t.parts) && t.parts.length > 0
                   ? `<div class="shrink-0 flex flex-col items-end gap-1">${t.parts.map(p => `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold tabular-nums">${entry.parts?.[p.id] || 0}/${p.target}</span>`).join('')}</div>`
                   : `<span class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">${count} / ${myTarget}</span>`
@@ -2961,7 +2987,7 @@
                   <div class="bg-white p-3.5 flex items-center justify-between gap-3">
                     <div class="min-w-0">
                       <p class="font-bold text-xs text-slate-900 truncate">${t.title}</p>
-                      <p class="text-[11px] text-slate-500"><strong class="text-slate-700">${tevhid ? `${totalRead.toLocaleString('tr-TR')} / ${fullTarget.toLocaleString('tr-TR')} (${totalRounds} hatim)` : `${totalRounds} hatim okundu`}</strong></p>
+                      <p class="text-[11px] text-slate-500"><strong class="text-slate-700">${tevhid ? `${totalRead.toLocaleString('tr-TR')} / ${fullTarget.toLocaleString('tr-TR')} (${totalRounds} hatim)` : formatBitenEtiket(t, totalRounds, true)}</strong></p>
                     </div>
                     <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${completedCount > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
                       ${completedCount} / ${staffList.length} ${tevhid ? 'payını bitirdi' : 'bitirdi'}
