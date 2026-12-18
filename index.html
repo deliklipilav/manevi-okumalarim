@@ -285,6 +285,7 @@
         personalTesbihatlar: {},
         notifications: [],
         dailyReads: {},
+        personalDailyReads: {},
         progress: {},
         digerToplam: {},
         kurumOzeti: { kisi: 0, toplam: {}, biten: {} }
@@ -383,6 +384,8 @@
     }
     let activeTab = 'home'; // 'home' | 'my_readings' | 'reports' | 'history' | 'manage' | 'notifications'
     let selectedWeekId = CURRENT_WEEK_ID;
+    let heatmapMode = 'daily'; // 'daily' | 'weekly' | 'monthly'
+    let heatmapMonthId = (MONTHS[0] && MONTHS[0].id) || TODAY_STR.slice(0, 7);
     // ---------- PWA & PUSH BİLDİRİM YARDIMCILARI ----------
     let deferredInstallPrompt = null;
     let isPwaInstalled = false;
@@ -1323,11 +1326,11 @@
         added = amount;
         entry.parts[partId] = curPart + amount;
         entry.count = t.parts.reduce((acc, p) => acc + (entry.parts[p.id] || 0), 0);
-        entry.logs.unshift({ date: getDayNameShort(), amount: added, note: partObj.label });
+        entry.logs.unshift({ date: getDayNameShort(), ymd: TODAY_STR, amount: added, note: partObj.label });
       } else {
         added = amount;
         entry.count = (entry.count || 0) + amount;
-        entry.logs.unshift({ date: getDayNameShort(), amount: added });
+        entry.logs.unshift({ date: getDayNameShort(), ymd: TODAY_STR, amount: added });
       }
 
       if (!state.dailyReads[TODAY_STR]) state.dailyReads[TODAY_STR] = {};
@@ -1339,6 +1342,11 @@
         currentUser.lastReadDate = TODAY_STR;
         const idx = state.users.findIndex(u => u.id === currentUser.id);
         if (idx !== -1) state.users[idx].lastReadDate = TODAY_STR;
+      } else {
+        if (!state.personalDailyReads) state.personalDailyReads = {};
+        if (!state.personalDailyReads[TODAY_STR]) state.personalDailyReads[TODAY_STR] = {};
+        if (!state.personalDailyReads[TODAY_STR][currentUser.id]) state.personalDailyReads[TODAY_STR][currentUser.id] = {};
+        state.personalDailyReads[TODAY_STR][currentUser.id][tesbihatId] = (state.personalDailyReads[TODAY_STR][currentUser.id][tesbihatId] || 0) + added;
       }
 
       saveState();
@@ -1371,7 +1379,7 @@
         const partObj = t.parts.find(p => p.id === partId);
         entry.parts[partId] = (entry.parts[partId] || 0) + amt;
         totalAdded += amt;
-        entry.logs.unshift({ date: getDayNameShort(), amount: amt, note: partObj ? partObj.label : partId });
+        entry.logs.unshift({ date: getDayNameShort(), ymd: TODAY_STR, amount: amt, note: partObj ? partObj.label : partId });
       });
 
       entry.count = t.parts.reduce((acc, p) => acc + (entry.parts[p.id] || 0), 0);
@@ -1385,6 +1393,11 @@
         currentUser.lastReadDate = TODAY_STR;
         const idx = state.users.findIndex(u => u.id === currentUser.id);
         if (idx !== -1) state.users[idx].lastReadDate = TODAY_STR;
+      } else {
+        if (!state.personalDailyReads) state.personalDailyReads = {};
+        if (!state.personalDailyReads[TODAY_STR]) state.personalDailyReads[TODAY_STR] = {};
+        if (!state.personalDailyReads[TODAY_STR][currentUser.id]) state.personalDailyReads[TODAY_STR][currentUser.id] = {};
+        state.personalDailyReads[TODAY_STR][currentUser.id][tesbihatId] = (state.personalDailyReads[TODAY_STR][currentUser.id][tesbihatId] || 0) + totalAdded;
       }
 
       saveState();
@@ -1434,6 +1447,11 @@
         currentUser.lastReadDate = TODAY_STR;
         const idx = state.users.findIndex(u => u.id === currentUser.id);
         if (idx !== -1) state.users[idx].lastReadDate = TODAY_STR;
+      } else {
+        if (!state.personalDailyReads) state.personalDailyReads = {};
+        if (!state.personalDailyReads[TODAY_STR]) state.personalDailyReads[TODAY_STR] = {};
+        if (!state.personalDailyReads[TODAY_STR][currentUser.id]) state.personalDailyReads[TODAY_STR][currentUser.id] = {};
+        state.personalDailyReads[TODAY_STR][currentUser.id][tesbihatId] = (state.personalDailyReads[TODAY_STR][currentUser.id][tesbihatId] || 0) + remaining;
       }
 
       saveState();
@@ -1972,9 +1990,6 @@
                 <i data-lucide="bell" class="w-4 h-4"></i>
                 ${unreadCount > 0 ? `<span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500"></span>` : ''}
               </button>
-              <select id="week-selector" class="max-w-[96px] sm:max-w-none truncate text-[11px] sm:text-xs font-medium bg-slate-100 border border-slate-200 rounded-lg px-1.5 sm:px-2 py-1 sm:py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                ${WEEKS.map(w => `<option value="${w.id}" ${w.id === selectedWeekId ? 'selected' : ''}>${w.monthShort} ${w.weekName} (${w.short})${w.isCurrent ? ' • Aktif' : ''}</option>`).join('')}
-              </select>
               <button id="logout-btn" title="Çıkış Yap" class="p-1.5 sm:p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-rose-600 transition">
                 <i data-lucide="log-out" class="w-4 h-4"></i>
               </button>
@@ -2015,7 +2030,7 @@
       } else {
         tabs = [
           { id: 'my_readings', label: 'Okumalarım', icon: 'check-square' },
-          { id: 'history', label: 'Geçmişim', icon: 'calendar-days' },
+          { id: 'history', label: 'Tablom', icon: 'table' },
           { id: 'notifications', label: 'Bildirimler', icon: 'bell' }
         ];
       }
@@ -2155,6 +2170,266 @@
     }
 
     // ---------- NOTIFICATIONS & 18:00 DAILY REPORT + WHATSAPP ----------
+    // ---------- GÜN SONU RAPORU: ISI HARİTASI / TAKİP ÇİZELGESİ ----------
+    const TR_DAY_SHORTS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+
+    function formatYmdUtc(d) {
+      const y = d.getUTCFullYear();
+      const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(d.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getMondayFromIsoWeekId(weekId) {
+      const m = String(weekId || '').match(/^(\d{4})-W(\d{2})$/);
+      if (!m) return getMondayUtc(parseYmdUtc(TODAY_STR));
+      const isoYear = Number(m[1]);
+      const weekNum = Number(m[2]);
+      const jan4 = new Date(Date.UTC(isoYear, 0, 4));
+      const jan4Mon = getMondayUtc(jan4);
+      const res = new Date(jan4Mon.getTime());
+      res.setUTCDate(res.getUTCDate() + (weekNum - 1) * 7);
+      return res;
+    }
+
+    function getUserDailyReadCount(ymd, userId, tesbihat) {
+      const store = tesbihat.isPersonal ? state.personalDailyReads : state.dailyReads;
+      const raw = store?.[ymd]?.[userId];
+      if (raw && typeof raw === 'object' && raw[tesbihat.id]) return Number(raw[tesbihat.id]) || 0;
+      const mon = getMondayUtc(parseYmdUtc(ymd));
+      const wid = getIsoWeekId(mon);
+      const entry = getUserProgress(wid, userId, tesbihat.id);
+      if (entry && Array.isArray(entry.logs)) {
+        const dIdx = (parseYmdUtc(ymd).getUTCDay() + 6) % 7;
+        const dayLbl = TR_DAY_SHORTS[dIdx];
+        const sum = entry.logs.reduce((acc, lg) => {
+          if (lg.ymd === ymd) return acc + (Number(lg.amount) || 0);
+          if (!lg.ymd && lg.date === dayLbl && wid === selectedWeekId) return acc + (Number(lg.amount) || 0);
+          return acc;
+        }, 0);
+        if (sum > 0) return sum;
+      }
+      return 0;
+    }
+
+    function getGreenShadeStyle(count, maxCount) {
+      const ratio = maxCount > 0 ? Math.min(1, count / maxCount) : 0.5;
+      if (ratio >= 0.75) return 'background: rgba(16, 185, 129, 0.85); color: #ecfdf5;';
+      if (ratio >= 0.45) return 'background: rgba(16, 185, 129, 0.62); color: #ecfdf5;';
+      if (ratio >= 0.2)  return 'background: rgba(52, 211, 153, 0.45); color: #d1fae5;';
+      return 'background: rgba(110, 231, 183, 0.30); color: #a7f3d0;';
+    }
+
+    function getFadeGreenStyle(daysSinceDone) {
+      const alphas = [0.46, 0.34, 0.25, 0.18, 0.13, 0.10];
+      const a = alphas[Math.min(alphas.length - 1, Math.max(0, daysSinceDone - 1))];
+      return `background: rgba(16, 185, 129, ${a}); color: rgba(209, 250, 229, 0.85);`;
+    }
+
+    function renderHeatmapTable(title, hatims, columns, mode, accentClass, emptyText) {
+      if (!hatims.length) {
+        return emptyText ? `<div class="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-[11px] text-slate-400">${emptyText}</div>` : '';
+      }
+
+      const rowsHtml = hatims.map(t => {
+        const target = t.isPersonal ? (t.target || 1) : (getTargetForUser(t, currentUser) || 1);
+        const isWeeklyOrMonthly = (t.period || 'weekly') !== 'daily';
+
+        const rawVals = columns.map(col => {
+          if (mode === 'weekly') {
+            const entry = getUserProgress(col.weekId, currentUser.id, t.id);
+            const c = entry.count || 0;
+            const done = isTesbihatCompleted(t, entry, currentUser);
+            return { count: c, done, future: col.future, tooltip: `${col.fullLabel}: ${c.toLocaleString('tr-TR')} / ${target.toLocaleString('tr-TR')}` };
+          } else {
+            const c = getUserDailyReadCount(col.ymd, currentUser.id, t);
+            return { count: c, done: false, future: col.future, ymd: col.ymd, tooltip: `${col.fullLabel}: ${c > 0 ? c.toLocaleString('tr-TR') + ' adet' : 'Okunmadı'}` };
+          }
+        });
+
+        const maxVal = Math.max(1, ...rawVals.map(v => v.count));
+
+        const completedAtIdxByWeek = {};
+        if (mode !== 'weekly' && isWeeklyOrMonthly) {
+          columns.forEach((col, idx) => {
+            if (!col.weekId) return;
+            const entry = getUserProgress(col.weekId, currentUser.id, t.id);
+            const weekDone = isTesbihatCompleted(t, entry, currentUser);
+            if (weekDone && rawVals[idx].count > 0 && completedAtIdxByWeek[col.weekId] === undefined) {
+              const wkReadTotal = columns.reduce((s, c2, i2) => c2.weekId === col.weekId && i2 <= idx ? s + rawVals[i2].count : s, 0);
+              if (wkReadTotal >= target) {
+                completedAtIdxByWeek[col.weekId] = idx;
+              }
+            }
+          });
+          columns.forEach((col, idx) => {
+            if (!col.weekId || completedAtIdxByWeek[col.weekId] !== undefined) return;
+            const entry = getUserProgress(col.weekId, currentUser.id, t.id);
+            if (isTesbihatCompleted(t, entry, currentUser) && rawVals[idx].count > 0) {
+              completedAtIdxByWeek[col.weekId] = idx;
+            }
+          });
+        }
+
+        const cellsHtml = rawVals.map((v, idx) => {
+          const col = columns[idx];
+          if (v.future) {
+            return `<td class="p-0.5 text-center"><div title="${v.tooltip}" class="h-6 min-w-[24px] rounded-md flex items-center justify-center text-[10px] bg-white/5 text-slate-600">–</div></td>`;
+          }
+          if (v.count > 0) {
+            const st = getGreenShadeStyle(v.count, maxVal);
+            return `<td class="p-0.5 text-center"><div title="${v.tooltip}" style="${st}" class="h-6 min-w-[24px] rounded-md flex items-center justify-center text-[11px] font-bold">✓</div></td>`;
+          }
+          if (mode === 'weekly' && v.done) {
+            return `<td class="p-0.5 text-center"><div title="${v.tooltip}" style="background: rgba(16, 185, 129, 0.78); color: #ecfdf5;" class="h-6 min-w-[24px] rounded-md flex items-center justify-center text-[11px] font-bold">✓</div></td>`;
+          }
+          if (mode !== 'weekly' && isWeeklyOrMonthly && col.weekId) {
+            const doneIdx = completedAtIdxByWeek[col.weekId];
+            if (doneIdx !== undefined && idx > doneIdx) {
+              const st = getFadeGreenStyle(idx - doneIdx);
+              return `<td class="p-0.5 text-center"><div title="${col.fullLabel}: Erken tamamlandı" style="${st}" class="h-6 min-w-[24px] rounded-md flex items-center justify-center text-[10px] font-semibold">·</div></td>`;
+            }
+          }
+          return `<td class="p-0.5 text-center"><div title="${v.tooltip}" class="h-6 min-w-[24px] rounded-md flex items-center justify-center text-[10px] font-bold bg-rose-500/25 text-rose-300">×</div></td>`;
+        }).join('');
+
+        return `
+          <tr class="border-t border-white/10">
+            <td class="sticky left-0 z-10 bg-slate-900/95 backdrop-blur px-2 py-1.5 text-[11px] font-semibold text-slate-100 whitespace-nowrap max-w-[130px] sm:max-w-[190px] truncate" title="${t.title}">${t.title}</td>
+            ${cellsHtml}
+          </tr>
+        `;
+      }).join('');
+
+      return `
+        <div class="rounded-xl border border-white/10 bg-white/5 overflow-hidden">
+          <div class="px-3 py-1.5 border-b border-white/10 flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold ${accentClass}">${title}</span>
+            <span class="text-[10px] text-slate-400">${hatims.length} hatim</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse">
+              <thead>
+                <tr class="bg-white/5">
+                  <th class="sticky left-0 z-10 bg-slate-900/95 px-2 py-1.5 text-left text-[10px] font-semibold text-slate-300 min-w-[120px]">Hatim</th>
+                  ${columns.map(c => `<th class="px-0.5 py-1.5 text-center text-[10px] font-semibold ${c.isToday ? 'text-amber-300' : 'text-slate-400'} min-w-[26px]">${c.shortLabel}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHeatmapCard() {
+      const validMonths = MONTHS.length ? MONTHS : [{ id: TODAY_STR.slice(0, 7), name: TODAY_STR.slice(0, 7) }];
+      if (!validMonths.some(m => m.id === heatmapMonthId)) heatmapMonthId = validMonths[0].id;
+
+      let columns = [];
+      let periodNote = '';
+
+      if (heatmapMode === 'daily') {
+        const mon = getMondayFromIsoWeekId(selectedWeekId);
+        const wkObj = WEEKS.find(w => w.id === selectedWeekId);
+        periodNote = wkObj ? `${wkObj.monthShort} ${wkObj.weekName} (${wkObj.short})` : selectedWeekId;
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(mon.getTime());
+          d.setUTCDate(d.getUTCDate() + i);
+          const ymd = formatYmdUtc(d);
+          columns.push({
+            ymd,
+            weekId: selectedWeekId,
+            shortLabel: `${TR_DAY_SHORTS[i]}<span class="block text-[9px] font-normal opacity-75">${d.getUTCDate()}</span>`,
+            fullLabel: `${d.getUTCDate()} ${TR_MONTHS_SHORT[d.getUTCMonth()]} ${TR_DAY_SHORTS[i]}`,
+            isToday: ymd === TODAY_STR,
+            future: ymd > TODAY_STR
+          });
+        }
+      } else if (heatmapMode === 'weekly') {
+        const mWeeks = WEEKS.filter(w => w.monthId === heatmapMonthId).slice().reverse();
+        const mObj = validMonths.find(m => m.id === heatmapMonthId);
+        periodNote = mObj ? `${mObj.name} haftaları` : heatmapMonthId;
+        columns = mWeeks.map(w => ({
+          weekId: w.id,
+          shortLabel: `${w.weekName.replace('. Hafta', '.Hf')}`,
+          fullLabel: `${w.monthShort} ${w.weekName} (${w.short})`,
+          isToday: w.isCurrent,
+          future: false
+        }));
+      } else {
+        const [yy, mm] = heatmapMonthId.split('-').map(Number);
+        const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+        const mObj = validMonths.find(m => m.id === heatmapMonthId);
+        periodNote = mObj ? `${mObj.name} (1–${daysInMonth})` : heatmapMonthId;
+        for (let day = 1; day <= daysInMonth; day++) {
+          const d = new Date(Date.UTC(yy, mm - 1, day));
+          const ymd = formatYmdUtc(d);
+          const wid = getIsoWeekId(getMondayUtc(d));
+          columns.push({
+            ymd,
+            weekId: wid,
+            shortLabel: `${day}`,
+            fullLabel: `${day} ${TR_MONTHS_SHORT[mm - 1]}`,
+            isToday: ymd === TODAY_STR,
+            future: ymd > TODAY_STR
+          });
+        }
+      }
+
+      const personalList = getPersonalHatimsForReportWeek(selectedWeekId, currentUser.id);
+      const mevcutTable = renderHeatmapTable('Mevcut Hatimler & Okumalar', state.tesbihatlar, columns, heatmapMode, 'text-emerald-300', '');
+      const sahsiTable = renderHeatmapTable('Şahsi Hatimlerim (Bireysel)', personalList, columns, heatmapMode, 'text-indigo-200', 'Bu hafta için tanımlı aktif şahsi hatminiz bulunmuyor.');
+
+      return `
+        <div class="bg-white/5 rounded-xl border border-white/10 p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-bold text-white">Okuma Takip Çizelgesi</h3>
+              <p class="text-[10px] text-slate-300">${periodNote}</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <select id="heatmap-mode-select" class="px-2 py-1 rounded-lg bg-slate-800 border border-white/15 text-[11px] font-semibold text-white focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                <option value="daily" ${heatmapMode === 'daily' ? 'selected' : ''}>Günlük (Haftanın Günleri)</option>
+                <option value="weekly" ${heatmapMode === 'weekly' ? 'selected' : ''}>Haftalık (Ayın Haftaları)</option>
+                <option value="monthly" ${heatmapMode === 'monthly' ? 'selected' : ''}>Aylık (Tüm Ay)</option>
+              </select>
+              ${heatmapMode !== 'daily' ? `
+                <select id="heatmap-month-select" class="px-2 py-1 rounded-lg bg-slate-800 border border-white/15 text-[11px] font-semibold text-white focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                  ${validMonths.map(m => `<option value="${m.id}" ${m.id === heatmapMonthId ? 'selected' : ''}>${m.name}</option>`).join('')}
+                </select>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            ${mevcutTable}
+            ${sahsiTable}
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 pt-1 text-[10px] text-slate-300">
+            <span class="inline-flex items-center gap-1">
+              <span class="inline-block w-3 h-3 rounded" style="background: rgba(110, 231, 183, 0.30);"></span>
+              <span class="inline-block w-3 h-3 rounded" style="background: rgba(16, 185, 129, 0.85);"></span>
+              Az → Çok okundu
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="inline-block w-3 h-3 rounded" style="background: rgba(16, 185, 129, 0.30);"></span>
+              Erken bitti (kademeli)
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="inline-flex items-center justify-center w-3 h-3 rounded bg-rose-500/25 text-rose-300 font-bold">×</span>
+              Okunmadı
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="inline-flex items-center justify-center w-3 h-3 rounded bg-white/5 text-slate-500">–</span>
+              Gelecek
+            </span>
+          </div>
+        </div>
+      `;
+    }
+
     function renderNotificationsPage() {
       const isMgr = isManagerRole(currentUser.role);
       const canSendWa = isMgr || isITRole(currentUser.role);
@@ -2210,6 +2485,8 @@
             </div>
             <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-semibold">${canSendWa ? 'Yönetim & Kurum Özeti' : 'Kişisel Rapor'}</span>
           </div>
+
+          ${renderHeatmapCard()}
 
           ${canSendWa ? (() => {
             const hatimRows = state.tesbihatlar.map(t => {
@@ -2751,30 +3028,101 @@
       `;
     }
 
+    function getPersonalAllTimeStats(userId) {
+      const totalsById = {};
+      Object.keys(state.progress || {}).forEach(pKey => {
+        const uMap = state.progress[pKey]?.[userId];
+        if (!uMap) return;
+        Object.keys(uMap).forEach(tid => {
+          const cnt = Number(uMap[tid]?.count) || 0;
+          if (cnt > 0) totalsById[tid] = (totalsById[tid] || 0) + cnt;
+        });
+      });
+      return totalsById;
+    }
+
     function renderStaffHistory() {
+      const u = currentUser;
+      const totalsById = getPersonalAllTimeStats(u.id);
+      const personalList = (state.personalTesbihatlar?.[u.id] || []).filter(t => !t.isDeleted || (totalsById[t.id] || 0) > 0);
+      const allItems = [...(state.tesbihatlar || []), ...personalList];
+
+      const rows = allItems.map(t => {
+        const totalRead = totalsById[t.id] || 0;
+        const target = getTargetForUser(t, u);
+        const rounds = target > 0 ? Math.floor(totalRead / target) : 0;
+        const remainder = target > 0 ? (totalRead % target) : 0;
+        const pct = target > 0 ? (rounds > 0 && remainder === 0 ? 100 : Math.min(100, Math.round((remainder / target) * 100))) : 0;
+        const badgeText = t.isPersonal ? 'Şahsi' : (t.category === 'okuma' ? 'Münferit' : 'Toplu');
+        const badgeCls = t.isPersonal
+          ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+          : (t.category === 'okuma' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200');
+        return { t, totalRead, target, rounds, pct, badgeText, badgeCls };
+      });
+
+      const grandTotalRead = rows.reduce((s, r) => s + r.totalRead, 0);
+      const grandTotalRounds = rows.reduce((s, r) => s + r.rounds, 0);
+      const startedCount = rows.filter(r => r.totalRead > 0).length;
+
       return `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
-          <h2 class="font-bold text-slate-900 text-base mb-1">Haftalık Okuma Geçmişim</h2>
-          <p class="text-xs text-slate-500 mb-4">Hangisinin bitip hangisinin yarım kaldığını görmek için haftaya dokun</p>
-          <div class="space-y-3">
-            ${WEEKS.map(w => {
-              const sum = getUserWeekSummary(w.id, currentUser.id);
-              const weekPersonal = getPersonalHatimsForReportWeek(w.id, currentUser.id);
-              return `
-                <button data-staff-week-detail="${w.id}" class="staff-week-detail-btn w-full text-left flex items-center justify-between p-3.5 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100 transition">
-                  <div>
-                    <p class="font-semibold text-sm text-slate-800">${w.monthShort} • ${w.weekName} <span class="text-[11px] font-normal text-slate-400 ml-1">${w.short}</span></p>
-                    <p class="text-xs text-slate-500">${sum.completedCount} / ${sum.totalTesbihat} tesbihat tamamlandı${weekPersonal.length ? ` • <span class="text-indigo-600 font-semibold">${weekPersonal.length} şahsi</span>` : ''}</p>
-                  </div>
-                  <div class="flex items-center gap-2 shrink-0">
-                    <span class="px-3 py-1 rounded-full text-xs font-bold ${sum.isAllDone ? 'bg-emerald-100 text-emerald-700' : sum.completedCount > 0 || sum.avgPct > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600'}">
-                      %${sum.avgPct}
-                    </span>
-                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
-                  </div>
-                </button>
-              `;
-            }).join('')}
+        <div class="space-y-4">
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs text-center">
+              <p class="text-[11px] font-medium text-slate-500">Toplam Okunan</p>
+              <p class="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">${grandTotalRead.toLocaleString('tr-TR')}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs text-center">
+              <p class="text-[11px] font-medium text-slate-500">Biten Tur</p>
+              <p class="text-lg font-extrabold text-emerald-600 tabular-nums mt-0.5">${grandTotalRounds}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs text-center">
+              <p class="text-[11px] font-medium text-slate-500">Aktif Hatim</p>
+              <p class="text-lg font-extrabold text-indigo-600 tabular-nums mt-0.5">${startedCount} / ${rows.length}</p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+            <div class="p-4 border-b border-slate-100">
+              <h2 class="font-bold text-slate-900 text-base">Kişisel Hatim Tablom</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Hafta sınırı olmadan yalnızca kendi okuduğun tüm hatimler ve şahsi okumaların</p>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-100">
+                  <tr>
+                    <th class="px-3 py-2.5 font-semibold">Hatim / Okuma</th>
+                    <th class="px-2.5 py-2.5 font-semibold text-right">Okunan</th>
+                    <th class="px-2.5 py-2.5 font-semibold text-right">Hedef</th>
+                    <th class="px-3 py-2.5 font-semibold text-right">Durum</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${rows.map(r => `
+                    <tr class="hover:bg-slate-50/70 transition">
+                      <td class="px-3 py-2.5">
+                        <p class="font-semibold text-slate-900 leading-snug">${r.t.title}${r.t.isDeleted ? ' <span class="text-[10px] font-normal text-slate-400">(Silindi)</span>' : ''}</p>
+                        <div class="flex items-center gap-1.5 mt-1">
+                          <span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${r.badgeCls}">${r.badgeText}</span>
+                          <div class="flex-1 max-w-[90px] h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <div class="h-full ${r.rounds > 0 ? 'bg-emerald-500' : 'bg-amber-400'}" style="width: ${r.rounds > 0 ? 100 : r.pct}%"></div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-2.5 py-2.5 text-right font-bold text-slate-800 tabular-nums">${r.totalRead.toLocaleString('tr-TR')}</td>
+                      <td class="px-2.5 py-2.5 text-right text-slate-500 tabular-nums">${r.target.toLocaleString('tr-TR')}</td>
+                      <td class="px-3 py-2.5 text-right">
+                        ${r.rounds > 0
+                          ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 whitespace-nowrap">${r.rounds} Tur Bitti</span>`
+                          : r.totalRead > 0
+                            ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 tabular-nums">%${r.pct}</span>`
+                            : `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500 whitespace-nowrap">Başlanmadı</span>`
+                        }
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       `;
@@ -3505,10 +3853,28 @@
         render();
       });
 
-      document.getElementById('week-selector').addEventListener('change', (e) => {
-        selectedWeekId = e.target.value;
-        render();
-      });
+      const weekSel = document.getElementById('week-selector');
+      if (weekSel) {
+        weekSel.addEventListener('change', (e) => {
+          selectedWeekId = e.target.value;
+          render();
+        });
+      }
+
+      const hmModeSel = document.getElementById('heatmap-mode-select');
+      if (hmModeSel) {
+        hmModeSel.addEventListener('change', (e) => {
+          heatmapMode = e.target.value;
+          render();
+        });
+      }
+      const hmMonthSel = document.getElementById('heatmap-month-select');
+      if (hmMonthSel) {
+        hmMonthSel.addEventListener('change', (e) => {
+          heatmapMonthId = e.target.value;
+          render();
+        });
+      }
 
       document.querySelectorAll('.nav-tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
