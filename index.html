@@ -1141,6 +1141,73 @@
       return weekId;
     }
 
+    /** Periyot (günlük / haftalık / aylık) değiştirildiğinde okuma sayısını ve bölümleri yeni döneme taşır; sayı sıfırlanmaz. */
+    function migrateTesbihatProgressOnPeriodChange(tesbihat, oldPeriod, newPeriod, onlyUserId = null) {
+      if (!tesbihat || oldPeriod === newPeriod) return;
+      const oldKey = getPeriodKeyForTesbihat({ ...tesbihat, period: oldPeriod }, selectedWeekId);
+      const newKey = getPeriodKeyForTesbihat({ ...tesbihat, period: newPeriod }, selectedWeekId);
+      if (oldKey === newKey) return;
+
+      const oldPeriodBucket = state.progress?.[oldKey];
+      if (!oldPeriodBucket) return;
+
+      const userIds = onlyUserId ? [onlyUserId] : Object.keys(oldPeriodBucket);
+      userIds.forEach(uid => {
+        const oldEntry = oldPeriodBucket[uid]?.[tesbihat.id];
+        if (!oldEntry) return;
+        const oldParts = oldEntry.parts || {};
+        const oldHasParts = Object.values(oldParts).some(v => Number(v) > 0);
+        const oldCount = Number(oldEntry.count) || 0;
+        if (oldCount <= 0 && !oldHasParts) return;
+
+        if (!state.progress[newKey]) state.progress[newKey] = {};
+        if (!state.progress[newKey][uid]) state.progress[newKey][uid] = {};
+
+        const existingNew = state.progress[newKey][uid][tesbihat.id];
+        let mergedEntry;
+        if (existingNew) {
+          const mergedParts = { ...(existingNew.parts || {}) };
+          Object.entries(oldParts).forEach(([pid, val]) => {
+            mergedParts[pid] = (Number(mergedParts[pid]) || 0) + (Number(val) || 0);
+          });
+          const hasMergedParts = Object.keys(mergedParts).length > 0;
+          const mergedCount = (tesbihat.type === 'multi' && hasMergedParts)
+            ? Object.values(mergedParts).reduce((a, b) => a + (Number(b) || 0), 0)
+            : (Number(existingNew.count) || 0) + oldCount;
+          mergedEntry = {
+            count: mergedCount,
+            parts: mergedParts,
+            logs: [...(existingNew.logs || []), ...(oldEntry.logs || [])]
+          };
+        } else {
+          mergedEntry = {
+            count: oldCount,
+            parts: { ...oldParts },
+            logs: [...(oldEntry.logs || [])]
+          };
+        }
+
+        state.progress[newKey][uid][tesbihat.id] = mergedEntry;
+        delete oldPeriodBucket[uid][tesbihat.id];
+
+        syncToGoogleSheets('addReading', {
+          weekId: newKey,
+          userId: uid,
+          tesbihatId: tesbihat.id,
+          count: mergedEntry.count,
+          parts: mergedEntry.parts || {},
+          lastReadDate: tesbihat.isPersonal ? '' : TODAY_STR
+        });
+        syncToGoogleSheets('addReading', {
+          weekId: oldKey,
+          userId: uid,
+          tesbihatId: tesbihat.id,
+          count: 0,
+          parts: {}
+        });
+      });
+    }
+
     function getUserProgress(weekId, userId, tesbihatId) {
       const t = findTesbihatById(tesbihatId);
       const pKey = t ? getPeriodKeyForTesbihat(t, weekId) : weekId;
@@ -4187,14 +4254,16 @@
             if (!title || !Number.isFinite(target) || target < 1) return;
             const s1 = Math.max(1, Math.round(target / 10));
             const s2 = Math.max(1, Math.round(target / 4));
+            const oldPeriod = pObj.period || 'weekly';
             pObj.title = title;
             pObj.description = description;
             pObj.period = period;
             pObj.target = target;
             pObj.quickSteps = [...new Set([1, s1, s2])];
-            saveState();
             syncToGoogleSheets('deletePersonalHatim', { id: pObj.id, userId: currentUser.id });
             syncToGoogleSheets('addPersonalHatim', { ...pObj, userId: currentUser.id });
+            migrateTesbihatProgressOnPeriodChange(pObj, oldPeriod, period, currentUser.id);
+            saveState();
             closeModal();
             showToast('Özel hatim güncellendi!');
             render();
@@ -4968,9 +5037,11 @@
           const tid = sel.getAttribute('data-period-tid');
           const t = state.tesbihatlar.find(x => x.id === tid);
           if (!t) return;
+          const oldPeriod = t.period || 'weekly';
           t.period = sel.value;
-          saveState();
           syncToGoogleSheets('updateTesbihat', t);
+          migrateTesbihatProgressOnPeriodChange(t, oldPeriod, t.period, null);
+          saveState();
           showToast(`${t.title} dönemi "${PERIOD_LABELS[t.period]}" olarak güncellendi.`);
           render();
         });
@@ -5295,7 +5366,9 @@
             t.title = document.getElementById('edit-h-title').value.trim();
             t.description = document.getElementById('edit-h-desc').value.trim();
             t.arabic = document.getElementById('edit-h-arabic').value.trim();
-            t.period = document.getElementById('edit-h-period').value || 'weekly';
+            const oldPeriod = t.period || 'weekly';
+            const newPeriod = document.getElementById('edit-h-period').value || 'weekly';
+            t.period = newPeriod;
             t.category = document.getElementById('edit-h-category').value || 'hatim';
             if (isMulti) {
               let sum = 0;
@@ -5314,8 +5387,9 @@
               const s2 = Math.max(1, Math.round(newTarget / 4));
               t.quickSteps = [...new Set([1, s1, s2])];
             }
-            saveState();
             syncToGoogleSheets('updateTesbihat', t);
+            migrateTesbihatProgressOnPeriodChange(t, oldPeriod, newPeriod, null);
+            saveState();
             closeModal();
             showToast(`${t.title} güncellendi!`);
             render();
